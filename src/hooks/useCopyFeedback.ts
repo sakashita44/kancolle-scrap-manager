@@ -8,6 +8,8 @@ const DEFAULT_RESET_DELAY_MS = 2000;
  * - `false` を返した場合は `copied` と既存タイマーを変更しない。
  * - 連続成功時は既存タイマーを解除し、リセットまでの時間を延長する。
  * - アンマウント時に未完了のタイマーを解除する。
+ * - アンマウント後に `onCopy` が完了した場合は、`copied` の更新とタイマー登録を行わない。
+ * - `onCopy` が reject した場合は捕捉せず、返される Promise も reject する。
  */
 export function useCopyFeedback(
     onCopy: () => Promise<boolean>,
@@ -15,9 +17,13 @@ export function useCopyFeedback(
 ): { copied: boolean; handleCopy: () => Promise<void> } {
     const [copied, setCopied] = useState(false);
     const timerRef = useRef<number | null>(null);
+    const isMountedRef = useRef(true);
 
     useEffect(() => {
+        // React StrictMode ではエフェクトのクリーンアップ後に再実行されるため、ここで true に戻す
+        isMountedRef.current = true;
         return () => {
+            isMountedRef.current = false;
             if (timerRef.current !== null) {
                 window.clearTimeout(timerRef.current);
             }
@@ -26,7 +32,7 @@ export function useCopyFeedback(
 
     const handleCopy = useCallback(async () => {
         const ok = await onCopy();
-        if (!ok) return;
+        if (!ok || !isMountedRef.current) return;
         setCopied(true);
         if (timerRef.current !== null) {
             window.clearTimeout(timerRef.current);

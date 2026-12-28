@@ -189,54 +189,52 @@ export default function EquipmentManager({
                         )}
                     />
                 </button>
-                {isAddFormExpanded && (
-                    <div className="space-y-4">
-                        <fieldset>
-                            <legend className="block text-xs font-medium text-slate-500 mb-2">
-                                追加モード
-                            </legend>
-                            <div className="flex gap-4">
-                                <label className="flex items-center cursor-pointer">
-                                    <input
-                                        type="radio"
-                                        name="mode"
-                                        value="equipment"
-                                        checked={isEquipmentMode}
-                                        onChange={() => setMode('equipment')}
-                                        className="mr-2"
-                                    />
-                                    <span className="text-sm">装備を追加</span>
-                                </label>
-                                <label className="flex items-center cursor-pointer">
-                                    <input
-                                        type="radio"
-                                        name="mode"
-                                        value="category"
-                                        checked={!isEquipmentMode}
-                                        onChange={() => setMode('category')}
-                                        className="mr-2"
-                                    />
-                                    <span className="text-sm">
-                                        カテゴリを追加
-                                    </span>
-                                </label>
-                            </div>
-                        </fieldset>
+                <div
+                    className={cn('space-y-4', !isAddFormExpanded && 'hidden')}
+                >
+                    <fieldset>
+                        <legend className="block text-xs font-medium text-slate-500 mb-2">
+                            追加モード
+                        </legend>
+                        <div className="flex gap-4">
+                            <label className="flex items-center cursor-pointer">
+                                <input
+                                    type="radio"
+                                    name="mode"
+                                    value="equipment"
+                                    checked={isEquipmentMode}
+                                    onChange={() => setMode('equipment')}
+                                    className="mr-2"
+                                />
+                                <span className="text-sm">装備を追加</span>
+                            </label>
+                            <label className="flex items-center cursor-pointer">
+                                <input
+                                    type="radio"
+                                    name="mode"
+                                    value="category"
+                                    checked={!isEquipmentMode}
+                                    onChange={() => setMode('category')}
+                                    className="mr-2"
+                                />
+                                <span className="text-sm">カテゴリを追加</span>
+                            </label>
+                        </div>
+                    </fieldset>
 
-                        {isEquipmentMode ? (
-                            <EquipmentAddForm
-                                categories={categories}
-                                equipments={equipments}
-                                onAdd={addUserEquipment}
-                            />
-                        ) : (
-                            <CategoryAddForm
-                                categories={categories}
-                                onAdd={addUserCategory}
-                            />
-                        )}
-                    </div>
-                )}
+                    {isEquipmentMode ? (
+                        <EquipmentAddForm
+                            categories={categories}
+                            equipments={equipments}
+                            onAdd={addUserEquipment}
+                        />
+                    ) : (
+                        <CategoryAddForm
+                            categories={categories}
+                            onAdd={addUserCategory}
+                        />
+                    )}
+                </div>
             </div>
 
             <EquipmentList

@@ -7,6 +7,7 @@
 
 export const APP_META = {
     NAME: '艦これ 工廠任務廃棄マネージャー',
+    SHORT_NAME: '工廠任務廃棄マネージャー',
     REPOSITORY_URL: 'https://github.com/sakashita44/kancolle-scrap-manager',
     REPOSITORY_SLUG: 'sakashita44/kancolle-scrap-manager',
 } as const;

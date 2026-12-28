@@ -113,7 +113,12 @@ export default function App() {
     );
 
     const calcWarningMessages = useMemo(
-        () => overview.warnings.map((w) => w.message),
+        () =>
+            overview.warnings.map((w) =>
+                w.missionName
+                    ? `「${w.missionName}」: ${w.message}`
+                    : w.message,
+            ),
         [overview.warnings],
     );
 

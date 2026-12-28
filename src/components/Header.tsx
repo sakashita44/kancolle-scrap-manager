@@ -67,7 +67,7 @@ export default function Header({ onAboutOpen, onDataReset }: HeaderProps) {
             <div className="max-w-3xl mx-auto flex justify-between items-center">
                 <div className="flex items-center gap-2">
                     <Anchor className="w-6 h-6 text-teal-400" />
-                    <h1 className="font-bold text-lg">{APP_META.NAME}</h1>
+                    <h1 className="font-bold text-lg">{APP_META.SHORT_NAME}</h1>
                 </div>
                 <div className="relative">
                     <button
