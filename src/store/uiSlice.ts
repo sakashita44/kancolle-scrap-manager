@@ -1,8 +1,3 @@
-/**
- * UI Slice
- * モーダル、確認ダイアログ、フィルタ、展開状態
- */
-
 import type { StateCreator } from 'zustand';
 import type { AppState } from './index';
 import type { PersistedMission } from '../schema';
@@ -13,91 +8,83 @@ import {
     saveFilterPeriod,
     loadFilterCategory,
     saveFilterCategory,
-    loadExpandedMissions,
-    saveExpandedMissions,
 } from './storage';
-
-// --- 型定義 ---
 
 export type ModalType = 'equipment' | 'mission' | null;
 
-export interface ConfirmDialog {
-    isOpen: boolean;
-    type: string;
-    id: string;
-    message: string;
-}
+export type ConfirmDialogType =
+    | 'deleteEquipment'
+    | 'deleteCategory'
+    | 'deleteMission'
+    | 'resetData';
 
+export type ConfirmDialog =
+    | { isOpen: false }
+    | {
+          isOpen: true;
+          type: ConfirmDialogType;
+          id: string;
+          message: string;
+      };
+
+/**
+ * モーダル・確認ダイアログ・About・フィルタの UI 状態を管理する Slice。
+ * 永続化対象（About 表示済みフラグは LocalStorage、周期・カテゴリフィルタは SessionStorage）の書き込み失敗は `dataWarnings` へ通知されない。
+ */
 export interface UISlice {
-    // モーダル
     activeModal: ModalType;
     editingMission: PersistedMission | null;
 
-    // 確認ダイアログ
     confirmDialog: ConfirmDialog;
 
-    // Aboutモーダル
-    aboutShown: boolean;
+    isAboutOpen: boolean;
 
-    // フィルタ
     filterPeriods: Set<string>;
     filterCategories: Set<string>;
     filterText: string;
 
-    // 任務リスト展開状態
-    expandedMissions: Set<string>;
-
-    // アクション: モーダル
+    /** 装備管理モーダルを開き、`editingMission` を `null` にクリアする。 */
     openEquipmentModal: () => void;
     openMissionModal: (editing?: PersistedMission) => void;
     closeModal: () => void;
 
-    // アクション: 確認ダイアログ
-    openConfirmDialog: (type: string, id: string, message: string) => void;
+    openConfirmDialog: (
+        type: ConfirmDialogType,
+        id: string,
+        message: string,
+    ) => void;
     closeConfirmDialog: () => void;
 
-    // アクション: About
+    /** LocalStorage に表示済みフラグが未保存の場合のみ About モーダルを開く。 */
     initAbout: () => void;
     openAbout: () => void;
-    markAboutShown: () => void;
+    /** About モーダルを閉じる。表示済みフラグが未保存の場合は LocalStorage へ保存する。 */
+    closeAbout: () => void;
 
-    // アクション: フィルタ
+    /** SessionStorage から `filterPeriods` と `filterCategories` を復元する。`filterText` は永続化対象外のため変更しない。 */
     initFilters: () => void;
+    /** `filterPeriods` を更新し、SessionStorage へ保存する。 */
     setFilterPeriods: (periods: Set<string>) => void;
-    toggleFilterPeriod: (period: string) => void;
+    /** `filterCategories` を更新し、SessionStorage へ保存する。 */
     setFilterCategories: (categories: Set<string>) => void;
-    toggleFilterCategory: (categoryId: string) => void;
+    /** `filterText` を更新する。SessionStorage 等への永続化は行わない。 */
     setFilterText: (text: string) => void;
+    /** 全フィルタを初期化し、空集合を `filterPeriods` / `filterCategories` の SessionStorage キーへ保存する。 */
     resetFilters: () => void;
-
-    // アクション: 展開状態
-    initExpanded: () => void;
-    toggleExpanded: (missionId: string) => void;
 }
 
-const INITIAL_CONFIRM: ConfirmDialog = {
-    isOpen: false,
-    type: '',
-    id: '',
-    message: '',
-};
-
-// --- Slice 生成 ---
+const CLOSED_CONFIRM: ConfirmDialog = { isOpen: false };
 
 export const createUISlice: StateCreator<AppState, [], [], UISlice> = (
     set,
-    get,
 ) => ({
     activeModal: null,
     editingMission: null,
-    confirmDialog: INITIAL_CONFIRM,
-    aboutShown: true,
+    confirmDialog: CLOSED_CONFIRM,
+    isAboutOpen: false,
     filterPeriods: new Set(),
     filterCategories: new Set(),
     filterText: '',
-    expandedMissions: new Set(),
-
-    // --- モーダル ---
 
     openEquipmentModal: () => {
         set({ activeModal: 'equipment', editingMission: null });
@@ -114,8 +101,6 @@ export const createUISlice: StateCreator<AppState, [], [], UISlice> = (
         set({ activeModal: null, editingMission: null });
     },
 
-    // --- 確認ダイアログ ---
-
     openConfirmDialog: (type, id, message) => {
         set({
             confirmDialog: { isOpen: true, type, id, message },
@@ -123,25 +108,25 @@ export const createUISlice: StateCreator<AppState, [], [], UISlice> = (
     },
 
     closeConfirmDialog: () => {
-        set({ confirmDialog: INITIAL_CONFIRM });
+        set({ confirmDialog: CLOSED_CONFIRM });
     },
 
-    // --- About ---
-
     initAbout: () => {
-        set({ aboutShown: isAboutShown() });
+        if (!isAboutShown()) {
+            set({ isAboutOpen: true });
+        }
     },
 
     openAbout: () => {
-        set({ aboutShown: false });
+        set({ isAboutOpen: true });
     },
 
-    markAboutShown: () => {
-        set({ aboutShown: true });
-        saveAboutShown();
+    closeAbout: () => {
+        set({ isAboutOpen: false });
+        if (!isAboutShown()) {
+            saveAboutShown();
+        }
     },
-
-    // --- フィルタ ---
 
     initFilters: () => {
         set({
@@ -155,33 +140,9 @@ export const createUISlice: StateCreator<AppState, [], [], UISlice> = (
         saveFilterPeriod(periods);
     },
 
-    toggleFilterPeriod: (period) => {
-        const { filterPeriods } = get();
-        const next = new Set(filterPeriods);
-        if (next.has(period)) {
-            next.delete(period);
-        } else {
-            next.add(period);
-        }
-        set({ filterPeriods: next });
-        saveFilterPeriod(next);
-    },
-
     setFilterCategories: (categories) => {
         set({ filterCategories: categories });
         saveFilterCategory(categories);
-    },
-
-    toggleFilterCategory: (categoryId) => {
-        const { filterCategories } = get();
-        const next = new Set(filterCategories);
-        if (next.has(categoryId)) {
-            next.delete(categoryId);
-        } else {
-            next.add(categoryId);
-        }
-        set({ filterCategories: next });
-        saveFilterCategory(next);
     },
 
     setFilterText: (text) => {
@@ -197,23 +158,5 @@ export const createUISlice: StateCreator<AppState, [], [], UISlice> = (
         });
         saveFilterPeriod(empty);
         saveFilterCategory(empty);
-    },
-
-    // --- 展開状態 ---
-
-    initExpanded: () => {
-        set({ expandedMissions: loadExpandedMissions() });
-    },
-
-    toggleExpanded: (missionId) => {
-        const { expandedMissions } = get();
-        const next = new Set(expandedMissions);
-        if (next.has(missionId)) {
-            next.delete(missionId);
-        } else {
-            next.add(missionId);
-        }
-        set({ expandedMissions: next });
-        saveExpandedMissions(next);
     },
 });

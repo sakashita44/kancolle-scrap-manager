@@ -69,7 +69,6 @@ function loadArrayWithValidation<T>(
     try {
         const parsed = JSON.parse(raw);
 
-        // まず wrapper の version だけチェック
         if (typeof parsed !== 'object' || parsed === null) {
             warnings.push(`${key}: データ形式が不正です`);
         } else {
@@ -237,15 +236,19 @@ export function saveAboutShown(): void {
 
 // --- フィルタ（SessionStorage） ---
 
-export function loadFilterPeriod(): Set<string> {
+function loadStringSet(storage: Storage, key: string): Set<string> {
     try {
-        const raw = sessionStorage.getItem(STORAGE_KEYS.FILTER_PERIOD);
+        const raw = storage.getItem(key);
         if (!raw) return new Set();
         const arr = JSON.parse(raw);
         return Array.isArray(arr) ? new Set(arr) : new Set();
     } catch {
         return new Set();
     }
+}
+
+export function loadFilterPeriod(): Set<string> {
+    return loadStringSet(sessionStorage, STORAGE_KEYS.FILTER_PERIOD);
 }
 
 export function saveFilterPeriod(periods: Set<string>): void {
@@ -253,53 +256,9 @@ export function saveFilterPeriod(periods: Set<string>): void {
 }
 
 export function loadFilterCategory(): Set<string> {
-    try {
-        const raw = sessionStorage.getItem(STORAGE_KEYS.FILTER_CATEGORY);
-        if (!raw) return new Set();
-        const arr = JSON.parse(raw);
-        return Array.isArray(arr) ? new Set(arr) : new Set();
-    } catch {
-        return new Set();
-    }
+    return loadStringSet(sessionStorage, STORAGE_KEYS.FILTER_CATEGORY);
 }
 
 export function saveFilterCategory(categories: Set<string>): void {
     setItem(sessionStorage, STORAGE_KEYS.FILTER_CATEGORY, [...categories]);
-}
-
-export function loadExpandedMissions(): Set<string> {
-    try {
-        const raw = sessionStorage.getItem(STORAGE_KEYS.MISSION_LIST_EXPANDED);
-        if (!raw) return new Set();
-        const arr = JSON.parse(raw);
-        return Array.isArray(arr) ? new Set(arr) : new Set();
-    } catch {
-        return new Set();
-    }
-}
-
-export function saveExpandedMissions(ids: Set<string>): void {
-    setItem(sessionStorage, STORAGE_KEYS.MISSION_LIST_EXPANDED, [...ids]);
-}
-
-// --- 全データクリア ---
-
-export function clearUserData(): void {
-    localStorage.removeItem(STORAGE_KEYS.USER_CATEGORIES);
-    localStorage.removeItem(STORAGE_KEYS.USER_EQUIPMENTS);
-    localStorage.removeItem(STORAGE_KEYS.USER_MISSIONS);
-}
-
-export function clearAllData(): void {
-    clearUserData();
-    sessionStorage.removeItem(STORAGE_KEYS.SELECTED_MISSIONS);
-    sessionStorage.removeItem(STORAGE_KEYS.FILTER_PERIOD);
-    sessionStorage.removeItem(STORAGE_KEYS.FILTER_CATEGORY);
-    sessionStorage.removeItem(STORAGE_KEYS.MISSION_LIST_EXPANDED);
-}
-
-// --- アプリバージョン ---
-
-export function saveAppVersion(version: string): void {
-    localStorage.setItem(STORAGE_KEYS.APP_VERSION, version);
 }

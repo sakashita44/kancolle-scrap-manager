@@ -10,12 +10,13 @@ import { createUISlice, type UISlice } from './uiSlice';
 import {
     SOURCE,
     REQUIREMENT_KIND,
-    LIMITS,
     type RequirementKind,
     type Category,
     type Equipment,
     type Mission,
     type RequirementCategoryGroup,
+    type PersistedCategory,
+    type PersistedEquipment,
     type PersistedRequirementCategoryGroup,
     type PersistedMission,
 } from '../schema';
@@ -95,13 +96,20 @@ function sortBySourceAndOrder<T extends { source: string; order: number }>(
  * 入力セレクタの結果が変わらない（参照等価）場合、前回の結果を返すメモ化セレクタを生成する。
  * reselectのcreateSelector相当の最小実装。
  */
-function createSelector<S, R>(
-    inputSelectors: ((state: S) => unknown)[],
-    combiner: (...inputs: never[]) => R,
-): (state: S) => R {
+function createSelector<
+    const InputSelectors extends readonly ((state: AppState) => unknown)[],
+    R,
+>(
+    inputSelectors: InputSelectors,
+    combiner: (
+        ...inputs: {
+            [K in keyof InputSelectors]: ReturnType<InputSelectors[K]>;
+        }
+    ) => R,
+): (state: AppState) => R {
     let lastInputs: unknown[] | undefined;
     let lastResult: R;
-    return (state: S) => {
+    return (state: AppState) => {
         const inputs = inputSelectors.map((sel) => sel(state));
         if (
             lastInputs &&
@@ -111,17 +119,19 @@ function createSelector<S, R>(
             return lastResult;
         }
         lastInputs = inputs;
-        lastResult = (combiner as (...args: unknown[]) => R)(...inputs);
+        lastResult = combiner(
+            ...(inputs as unknown as {
+                [K in keyof InputSelectors]: ReturnType<InputSelectors[K]>;
+            }),
+        );
         return lastResult;
     };
 }
 
-// --- セレクタ ---
-
-/** 全カテゴリ（マスタ + ユーザー、ソート済み） */
+/** 全カテゴリ（マスタ + ユーザー）。実行時に `source` を付与し、`master → user`、`order` 昇順で返す。 */
 export const selectAllCategories = createSelector(
     [(state: AppState) => state.userCategories],
-    (userCategories: Category[]): Category[] => {
+    (userCategories: PersistedCategory[]): Category[] => {
         const user: Category[] = userCategories.map((c) => ({
             ...c,
             source: SOURCE.USER,
@@ -164,7 +174,7 @@ export const selectRequirementCategoryGroupMap = createSelector(
 /** 全装備（マスタ + ユーザー、ソート済み） */
 export const selectAllEquipments = createSelector(
     [(state: AppState) => state.userEquipments],
-    (userEquipments: Equipment[]): Equipment[] => {
+    (userEquipments: PersistedEquipment[]): Equipment[] => {
         const user: Equipment[] = userEquipments.map((e) => ({
             ...e,
             source: SOURCE.USER,
@@ -173,17 +183,16 @@ export const selectAllEquipments = createSelector(
     },
 );
 
-/** 装備IDから装備を取得するMap */
 export const selectEquipmentMap = createSelector(
     [selectAllEquipments],
     (all: Equipment[]): Map<string, Equipment> =>
         new Map(all.map((e) => [e.id, e])),
 );
 
-/** 全任務（マスタ + ユーザー、ソート済み） */
+/** 全任務（マスタ + ユーザー）。実行時に `source` を付与し、`master → user`、`order` 昇順で返す。 */
 export const selectAllMissions = createSelector(
     [(state: AppState) => state.userMissions],
-    (userMissions: Mission[]): Mission[] => {
+    (userMissions: PersistedMission[]): Mission[] => {
         const user: Mission[] = userMissions.map((m) => ({
             ...m,
             source: SOURCE.USER,
@@ -223,47 +232,12 @@ export const selectSelectedCount = (state: AppState): number => {
     return (state.baseMission ? 1 : 0) + state.auxiliaryMissions.length;
 };
 
-/** 任務が選択中かどうか */
-export const selectIsSelected = (
-    state: AppState,
-    missionId: string,
-): boolean => {
-    if (state.baseMission?.missionId === missionId) return true;
-    return state.auxiliaryMissions.some((m) => m.missionId === missionId);
-};
-
-/** ベース任務かどうか */
-export const selectIsBaseMission = (
-    state: AppState,
-    missionId: string,
-): boolean => {
-    return state.baseMission?.missionId === missionId;
-};
-
-/** 追加選択可能かどうか */
-export const selectCanSelect = (state: AppState): boolean => {
-    return selectSelectedCount(state) < LIMITS.SELECTED_MISSIONS_MAX;
-};
-
-/** カテゴリ別装備グループ（UI用） */
-export const selectEquipmentsByCategory = createSelector(
-    [selectAllCategories, selectAllEquipments],
-    (
-        allCategories: Category[],
-        allEquipments: Equipment[],
-    ): {
-        categoryId: string;
-        categoryName: string;
-        equipments: Equipment[];
-    }[] =>
-        allCategories.map((cat) => ({
-            categoryId: cat.id,
-            categoryName: cat.name,
-            equipments: allEquipments.filter((e) => e.categoryId === cat.id),
-        })),
-);
-
-/** 要求装備の選択肢（カテゴリグループ + カテゴリ + 個別装備） */
+/**
+ * 要求選択 UI 向けの選択肢一覧を返す。
+ * - 並び順は `categoryGroup`（有効カテゴリを 1 件以上含むマスタのみ）→ `category` → `equipment`
+ * - `label` は `categoryGroup` / `category` を `【名称】（種別不問）`、`equipment` を装備名そのままにする
+ * - `group` はそれぞれ `'カテゴリグループ'` / `'カテゴリ'` / 所属カテゴリ名（未登録時は `'不明なカテゴリ'`）
+ */
 export const selectRequirementOptions = createSelector(
     [
         selectAllRequirementCategoryGroups,
@@ -313,17 +287,11 @@ export const selectRequirementOptions = createSelector(
     },
 );
 
-// --- マスタデータ参照用エクスポート ---
-
-export {
-    masterCategories,
-    masterEquipments,
-    masterMissions,
-    masterRequirementCategoryGroups,
-};
-
-// --- 型エクスポート ---
-
 export type { DataSlice } from './dataSlice';
 export type { SelectionSlice } from './selectionSlice';
-export type { UISlice, ModalType, ConfirmDialog } from './uiSlice';
+export type {
+    UISlice,
+    ModalType,
+    ConfirmDialog,
+    ConfirmDialogType,
+} from './uiSlice';

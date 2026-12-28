@@ -12,7 +12,7 @@ import { loadSelectedMissions, saveSelectedMissions } from './storage';
 
 /**
  * 任務の選択状態（ベース / 補助）を管理する Slice。
- * 選択状態を永続化するアクションは SessionStorage への保存失敗時に `reportStorageWriteFailure` を呼び出し、`dataWarnings` へ警告を追加する。
+ * 選択状態を永続化するアクションは保存結果に応じて `recordStorageWriteResult` を呼び出す。
  */
 export interface SelectionSlice {
     baseMission: SelectedMissionEntry | null;
@@ -87,9 +87,7 @@ export const createSelectionSlice: StateCreator<
         aux: SelectedMissionEntry[],
     ): boolean => {
         const ok = persistSelection(base, aux);
-        if (!ok) {
-            get().reportStorageWriteFailure();
-        }
+        get().recordStorageWriteResult(ok);
         return ok;
     };
 
