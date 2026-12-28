@@ -68,6 +68,18 @@
             "order": 501
         },
         {
+            "id": "m_eq_14",
+            "name": "61cm四連装魚雷",
+            "categoryId": "m_cat_torpedo",
+            "order": 502
+        },
+        {
+            "id": "m_eq_15",
+            "name": "61cm四連装(酸素)魚雷",
+            "categoryId": "m_cat_torpedo",
+            "order": 503
+        },
+        {
             "id": "m_eq_19",
             "name": "九六式艦戦",
             "categoryId": "m_cat_carrier_fighter",
