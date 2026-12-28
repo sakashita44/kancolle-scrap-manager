@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
     calculateScrapList,
     calculateScrapComparison,
+    calculateScrapOverview,
+    classifyComparisonStatus,
 } from '../scrapCalculation';
 import {
     REQUIREMENT_KIND,
@@ -241,6 +243,42 @@ describe('calculateScrapList', () => {
             ),
         ).toBe(true);
     });
+
+    it('存在しない任務ID・装備ID・カテゴリIDを除外し有効要求のみ計算して警告を返す', () => {
+        const mission = makeMission('valid', [
+            eq('eq_missing', 2),
+            cat('cat_missing', 3),
+            cat(catGun.id, 1),
+        ]);
+        const { scrapList, warnings } = calculateScrapList(
+            [{ missionId: 'ms_missing' }, { missionId: 'valid' }],
+            [mission],
+            equipmentMap,
+            categoryMap,
+            groupMap,
+        );
+
+        expect(scrapList).toHaveLength(1);
+        expect(scrapList[0]).toMatchObject({ targetId: catGun.id, count: 1 });
+        expect(warnings).toHaveLength(3);
+        expect(warnings.every((w) => w.type === 'warning')).toBe(true);
+        expect(warnings).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    missionId: 'ms_missing',
+                    message: expect.stringContaining('ms_missing'),
+                }),
+                expect.objectContaining({
+                    missionId: 'valid',
+                    message: expect.stringContaining('eq_missing'),
+                }),
+                expect.objectContaining({
+                    missionId: 'valid',
+                    message: expect.stringContaining('cat_missing'),
+                }),
+            ]),
+        );
+    });
 });
 
 describe('calculateScrapComparison', () => {
@@ -328,5 +366,97 @@ describe('calculateScrapComparison', () => {
                 (i) => i.targetKind === REQUIREMENT_KIND.CATEGORY_GROUP,
             ),
         ).toBe(false);
+    });
+});
+
+describe('classifyComparisonStatus', () => {
+    it.each([
+        ['insufficient', -1, 'insufficient'],
+        ['sufficient', 0, 'exact'],
+        ['sufficient', 1, 'surplus'],
+        ['excess', 1, 'excess'],
+    ] as const)(
+        'status=%s, difference=%d を %s と分類する',
+        (status, difference, expected) => {
+            expect(classifyComparisonStatus({ status, difference })).toBe(
+                expected,
+            );
+        },
+    );
+});
+
+describe('calculateScrapOverview', () => {
+    it('ベース未指定時はcomparisonを空にし、指定時は統合リスト・比較・任務別警告を返す', () => {
+        const base = makeMission('base', [
+            eq(eqRadarLarge.id, 2),
+            cat('cat_missing', 1),
+        ]);
+        const aux = makeMission('aux', [
+            grp(radarGroup.id, 3),
+            cat('cat_missing', 1),
+        ]);
+        const missions = [base, aux];
+
+        const empty = calculateScrapOverview(
+            { baseMission: null, auxiliaryMissions: [] },
+            missions,
+            equipmentMap,
+            categoryMap,
+            groupMap,
+        );
+        expect(empty).toEqual({ scrapList: [], comparison: [], warnings: [] });
+
+        const auxOnly = calculateScrapOverview(
+            { baseMission: null, auxiliaryMissions: [{ missionId: 'aux' }] },
+            missions,
+            equipmentMap,
+            categoryMap,
+            groupMap,
+        );
+        expect(auxOnly.comparison).toEqual([]);
+        expect(auxOnly.scrapList).toHaveLength(1);
+        expect(auxOnly.scrapList[0]).toMatchObject({
+            targetId: radarGroup.id,
+            count: 3,
+        });
+        expect(auxOnly.warnings).toHaveLength(1);
+
+        const withBase = calculateScrapOverview(
+            {
+                baseMission: { missionId: 'base' },
+                auxiliaryMissions: [{ missionId: 'aux' }, { missionId: 'aux' }],
+            },
+            missions,
+            equipmentMap,
+            categoryMap,
+            groupMap,
+        );
+        expect(withBase.scrapList).toHaveLength(2);
+        expect(
+            withBase.scrapList.find((i) => i.targetId === eqRadarLarge.id)
+                ?.count,
+        ).toBe(2);
+        expect(
+            withBase.scrapList.find((i) => i.targetId === radarGroup.id)?.count,
+        ).toBe(1);
+        expect(withBase.comparison).toHaveLength(2);
+        expect(
+            withBase.comparison.find((c) => c.targetId === eqRadarLarge.id),
+        ).toMatchObject({
+            status: 'insufficient',
+            baseCount: 2,
+            auxiliaryCount: 0,
+            difference: -2,
+        });
+        expect(
+            withBase.comparison.find((c) => c.targetId === radarGroup.id),
+        ).toMatchObject({
+            status: 'excess',
+            difference: 1,
+        });
+        expect(withBase.warnings).toHaveLength(2);
+        expect(withBase.warnings.map((w) => w.missionId)).toEqual(
+            expect.arrayContaining(['base', 'aux']),
+        );
     });
 });
