@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
     Trash2,
     ChevronUp,
@@ -7,6 +7,7 @@ import {
     TrendingDown,
     Check,
     AlertTriangle,
+    Copy,
 } from 'lucide-react';
 import { groupScrapListByCategory, cn } from '../utils';
 import { useToggle } from '../hooks';
@@ -16,15 +17,41 @@ interface ScrapListPanelProps {
     scrapList: ScrapListItem[];
     comparison: ComparisonItem[];
     hasBaseMission: boolean;
+    /** コピー成功時に true を返す。true の場合のみ一時的に「コピー済」表示へ切り替える */
+    onCopyJson: () => Promise<boolean>;
 }
 
 export default function ScrapListPanel({
     scrapList,
     comparison,
     hasBaseMission,
+    onCopyJson,
 }: ScrapListPanelProps) {
     const [isOpen, { toggle }] = useToggle(true);
     const [isComparisonOpen, { toggle: toggleComparison }] = useToggle(true);
+    const [copied, setCopied] = useState(false);
+    const copiedTimerRef = useRef<number | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (copiedTimerRef.current !== null) {
+                window.clearTimeout(copiedTimerRef.current);
+            }
+        };
+    }, []);
+
+    const handleCopyJsonClick = async () => {
+        const ok = await onCopyJson();
+        if (!ok) return;
+        setCopied(true);
+        if (copiedTimerRef.current !== null) {
+            window.clearTimeout(copiedTimerRef.current);
+        }
+        copiedTimerRef.current = window.setTimeout(() => {
+            setCopied(false);
+            copiedTimerRef.current = null;
+        }, 2000);
+    };
 
     const categoryGroups = useMemo(
         () => groupScrapListByCategory(scrapList),
@@ -51,26 +78,57 @@ export default function ScrapListPanel({
     return (
         <div className="divide-y divide-slate-200">
             <section>
-                <button
-                    type="button"
-                    className="w-full flex items-center gap-2 px-3 py-2 select-none"
-                    onClick={toggle}
-                >
-                    <Trash2 className="w-5 h-5 text-red-500 flex-none" />
-                    <h2 className="font-bold text-slate-700">廃棄リスト</h2>
-                    {totalCount > 0 && (
-                        <span className="text-xs bg-slate-700 text-white font-bold px-2 py-0.5 rounded-full tabular-nums">
-                            計 {totalCount}
-                        </span>
-                    )}
-                    <span className="ml-auto text-slate-400">
-                        {isOpen ? (
-                            <ChevronUp className="w-5 h-5" />
-                        ) : (
-                            <ChevronDown className="w-5 h-5" />
+                <div className="flex items-center gap-2 px-3 py-2">
+                    <button
+                        type="button"
+                        className="flex items-center gap-2 select-none"
+                        onClick={toggle}
+                    >
+                        <Trash2 className="w-5 h-5 text-red-500 flex-none" />
+                        <h2 className="font-bold text-slate-700">廃棄リスト</h2>
+                        {totalCount > 0 && (
+                            <span className="text-xs bg-slate-700 text-white font-bold px-2 py-0.5 rounded-full tabular-nums">
+                                計 {totalCount}
+                            </span>
                         )}
-                    </span>
-                </button>
+                    </button>
+                    <div className="ml-auto flex items-center gap-1.5">
+                        {totalCount > 0 && (
+                            <button
+                                type="button"
+                                onClick={handleCopyJsonClick}
+                                className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border border-slate-300 text-slate-600 hover:bg-slate-100 transition-colors"
+                                title="計算結果をJSONでコピー"
+                            >
+                                {copied ? (
+                                    <>
+                                        <Check className="w-3.5 h-3.5 text-green-600" />
+                                        <span className="text-green-700">
+                                            コピー済
+                                        </span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Copy className="w-3.5 h-3.5" />
+                                        <span>JSON</span>
+                                    </>
+                                )}
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={toggle}
+                            className="text-slate-400 hover:text-slate-600 transition-colors"
+                            title={isOpen ? '折りたたむ' : '展開する'}
+                        >
+                            {isOpen ? (
+                                <ChevronUp className="w-5 h-5" />
+                            ) : (
+                                <ChevronDown className="w-5 h-5" />
+                            )}
+                        </button>
+                    </div>
+                </div>
 
                 {isOpen && (
                     <div className="px-3 pb-3">

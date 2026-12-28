@@ -1,4 +1,5 @@
-import { Check, X, ChevronUp, ChevronDown, Target } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, X, ChevronUp, ChevronDown, Target, Link } from 'lucide-react';
 import { LIMITS, REQUIREMENT_KIND } from '../schema';
 import { useToggle } from '../hooks';
 import {
@@ -11,7 +12,14 @@ import {
 } from '../store';
 import { getRequirementDisplayName, cn } from '../utils';
 
-export default function SelectedMissionsSummary() {
+interface SelectedMissionsSummaryProps {
+    /** コピー成功時に true を返す。true の場合のみ一時的に「コピー済」表示へ切り替える */
+    onCopyUrl: () => Promise<boolean>;
+}
+
+export default function SelectedMissionsSummary({
+    onCopyUrl,
+}: SelectedMissionsSummaryProps) {
     const categoryMap = useStore(selectCategoryMap);
     const equipmentMap = useStore(selectEquipmentMap);
     const requirementCategoryGroupMap = useStore(
@@ -27,6 +35,29 @@ export default function SelectedMissionsSummary() {
     const clearSelection = useStore((s) => s.clearSelection);
 
     const [isOpen, { toggle }] = useToggle(true);
+    const [copied, setCopied] = useState(false);
+    const copiedTimerRef = useRef<number | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (copiedTimerRef.current !== null) {
+                window.clearTimeout(copiedTimerRef.current);
+            }
+        };
+    }, []);
+
+    const handleCopyUrlClick = async () => {
+        const ok = await onCopyUrl();
+        if (!ok) return;
+        setCopied(true);
+        if (copiedTimerRef.current !== null) {
+            window.clearTimeout(copiedTimerRef.current);
+        }
+        copiedTimerRef.current = window.setTimeout(() => {
+            setCopied(false);
+            copiedTimerRef.current = null;
+        }, 2000);
+    };
 
     const getEquipmentSummary = (missionId: string) => {
         const mission = missionMap.get(missionId);
@@ -77,18 +108,38 @@ export default function SelectedMissionsSummary() {
                         {selectedCount}/{LIMITS.SELECTED_MISSIONS_MAX}
                     </span>
                 </button>
-                <button
-                    type="button"
-                    onClick={toggle}
-                    className="ml-auto text-blue-400 hover:text-blue-600 transition-colors"
-                    title={isOpen ? '折りたたむ' : '展開する'}
-                >
-                    {isOpen ? (
-                        <ChevronUp className="w-4 h-4" />
-                    ) : (
-                        <ChevronDown className="w-4 h-4" />
-                    )}
-                </button>
+                <div className="ml-auto flex items-center gap-1.5">
+                    <button
+                        type="button"
+                        onClick={handleCopyUrlClick}
+                        className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded border border-blue-300 bg-white/80 text-blue-700 hover:bg-blue-100 transition-colors"
+                        title="選択状態のURLをコピー"
+                    >
+                        {copied ? (
+                            <>
+                                <Check className="w-3.5 h-3.5 text-green-600" />
+                                <span className="text-green-700">コピー済</span>
+                            </>
+                        ) : (
+                            <>
+                                <Link className="w-3.5 h-3.5" />
+                                <span>URL</span>
+                            </>
+                        )}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={toggle}
+                        className="text-blue-400 hover:text-blue-600 transition-colors"
+                        title={isOpen ? '折りたたむ' : '展開する'}
+                    >
+                        {isOpen ? (
+                            <ChevronUp className="w-4 h-4" />
+                        ) : (
+                            <ChevronDown className="w-4 h-4" />
+                        )}
+                    </button>
+                </div>
             </div>
 
             {isOpen && (

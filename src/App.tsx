@@ -1,16 +1,20 @@
-import { useEffect, useMemo, useCallback } from 'react';
+import { useEffect, useMemo, useCallback, useState, useRef } from 'react';
 import {
     useStore,
     selectAllMissions,
     selectAllEquipments,
     selectCategoryMap,
     selectEquipmentMap,
+    selectMissionMap,
     selectRequirementCategoryGroupMap,
 } from './store';
-import { calculateScrapComparison, calculateScrapList } from './domain';
 import {
+    calculateScrapComparison,
+    calculateScrapList,
     analyzeCategoryDeletionImpact,
     buildCategoryDeletionMessage,
+    parseSelectionParams,
+    buildSelectionUrl,
 } from './domain';
 import { matchesCategoryFilter } from './domain/missionFilter';
 import {
@@ -19,7 +23,9 @@ import {
     NOTICE_TYPE_VALUES,
 } from './schema';
 import { useStorageWatcher } from './hooks';
+import { buildAiPrompt, buildScrapResultJson } from './utils';
 import appNotices from './data/notices.json';
+import masterDataMetadata from './data/masterDataMetadata.json';
 import {
     Header,
     ScrapListPanel,
@@ -45,20 +51,37 @@ const CONFIRM_CONFIG: Record<string, { title: string; confirmText: string }> = {
 
 const DEFAULT_CONFIRM = { title: '確認', confirmText: '実行' };
 
+function getAppBaseUrl(): string {
+    return new URL(import.meta.env.BASE_URL, window.location.origin).toString();
+}
+
+function clearSelectionQueryParams(): void {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('base');
+    url.searchParams.delete('aux');
+    const cleanUrl = `${url.pathname}${url.search}${url.hash}`;
+    window.history.replaceState(null, '', cleanUrl);
+}
+
 export default function App() {
     // --- ストア接続 ---
 
     const initData = useStore((s) => s.initData);
     const initSelection = useStore((s) => s.initSelection);
+    const replaceSelection = useStore((s) => s.replaceSelection);
+    const setSelectionUrlWarnings = useStore((s) => s.setSelectionUrlWarnings);
     const initAbout = useStore((s) => s.initAbout);
     const initFilters = useStore((s) => s.initFilters);
+    const resetFilters = useStore((s) => s.resetFilters);
     const initExpanded = useStore((s) => s.initExpanded);
 
     const dataWarnings = useStore((s) => s.dataWarnings);
+    const selectionUrlWarnings = useStore((s) => s.selectionUrlWarnings);
     const allMissions = useStore(selectAllMissions);
     const allEquipments = useStore(selectAllEquipments);
     const categoryMap = useStore(selectCategoryMap);
     const equipmentMap = useStore(selectEquipmentMap);
+    const missionMap = useStore(selectMissionMap);
     const requirementCategoryGroupMap = useStore(
         selectRequirementCategoryGroupMap,
     );
@@ -95,19 +118,78 @@ export default function App() {
     const resetAllUserData = useStore((s) => s.resetAllUserData);
     const clearSelection = useStore((s) => s.clearSelection);
 
+    const [toastMessage, setToastMessage] = useState<string | null>(null);
+    const toastTimerRef = useRef<number | null>(null);
+
+    const showToast = useCallback((message: string) => {
+        setToastMessage(message);
+        if (toastTimerRef.current !== null) {
+            window.clearTimeout(toastTimerRef.current);
+        }
+        toastTimerRef.current = window.setTimeout(() => {
+            setToastMessage(null);
+            toastTimerRef.current = null;
+        }, 2500);
+    }, []);
+
+    useEffect(() => {
+        return () => {
+            if (toastTimerRef.current !== null) {
+                window.clearTimeout(toastTimerRef.current);
+            }
+        };
+    }, []);
+
     // --- 初期化 ---
 
     useEffect(() => {
         initData();
-        // initData 後のストアから全任務IDを取得し、選択復元時の整合性チェックに使用
         const missionIds = new Set(
             selectAllMissions(useStore.getState()).map((m) => m.id),
         );
-        initSelection(missionIds);
+
+        // React.StrictMode の開発時二重実行で、クエリ除去後の2回目に初期化が再実行されるのを防ぐ
+        if (!useStore.getState().selectionInitialized) {
+            const parsed = parseSelectionParams(
+                window.location.search,
+                missionIds,
+            );
+
+            if (parsed.hasParams) {
+                setSelectionUrlWarnings(parsed.warnings);
+                if (parsed.hasValidSelection) {
+                    const saved = replaceSelection(
+                        parsed.baseMission,
+                        parsed.auxiliaryMissions,
+                    );
+                    resetFilters();
+                    // SessionStorage への保存に失敗した場合は、リロード時に再復元できるよう URL クエリを残す
+                    if (saved) {
+                        clearSelectionQueryParams();
+                    }
+                } else {
+                    initSelection(missionIds);
+                    initFilters();
+                    clearSelectionQueryParams();
+                }
+            } else {
+                initSelection(missionIds);
+                initFilters();
+            }
+        }
+
         initAbout();
-        initFilters();
         initExpanded();
-    }, [initData, initSelection, initAbout, initFilters, initExpanded]);
+    }, [
+        initData,
+        initSelection,
+        replaceSelection,
+        setSelectionUrlWarnings,
+        initAbout,
+        initFilters,
+        resetFilters,
+        initExpanded,
+    ]);
 
     // --- 他タブでのLocalStorage変更を自動同期 ---
 
@@ -139,7 +221,7 @@ export default function App() {
     );
 
     // 全選択任務の統合廃棄リスト
-    const allScrapList = useMemo(() => {
+    const allScrapResult = useMemo(() => {
         const allSelectedEntries = [];
         if (baseMission) allSelectedEntries.push(baseMission);
         allSelectedEntries.push(...auxiliaryMissions);
@@ -149,7 +231,7 @@ export default function App() {
             equipmentMap,
             categoryMap,
             requirementCategoryGroupMap,
-        ).scrapList;
+        );
     }, [
         baseMission,
         auxiliaryMissions,
@@ -158,6 +240,74 @@ export default function App() {
         categoryMap,
         requirementCategoryGroupMap,
     ]);
+
+    const allScrapList = allScrapResult.scrapList;
+
+    const getSelectionUrl = useCallback(() => {
+        return buildSelectionUrl(getAppBaseUrl(), selectedMissions);
+    }, [selectedMissions]);
+
+    const handleCopyResultJson = useCallback(async (): Promise<boolean> => {
+        const json = buildScrapResultJson({
+            appVersion: __APP_VERSION__,
+            masterDataUpdatedAt: masterDataMetadata.updatedAt,
+            selectionUrl: getSelectionUrl(),
+            baseMission,
+            auxiliaryMissions,
+            missionMap,
+            equipmentMap,
+            categoryMap,
+            requirementCategoryGroupMap,
+            scrapList: allScrapList,
+            comparison: comparisonResult.comparison,
+            warnings: [
+                ...allScrapResult.warnings,
+                ...comparisonResult.warnings,
+            ],
+        });
+        try {
+            await navigator.clipboard.writeText(json);
+            return true;
+        } catch {
+            showToast('クリップボードへのコピーに失敗しました');
+            return false;
+        }
+    }, [
+        getSelectionUrl,
+        baseMission,
+        auxiliaryMissions,
+        missionMap,
+        equipmentMap,
+        categoryMap,
+        requirementCategoryGroupMap,
+        allScrapList,
+        comparisonResult,
+        allScrapResult.warnings,
+        showToast,
+    ]);
+
+    const handleCopySelectionUrl = useCallback(async (): Promise<boolean> => {
+        const url = getSelectionUrl();
+        if (!url) return false;
+        try {
+            await navigator.clipboard.writeText(url);
+            return true;
+        } catch {
+            showToast('クリップボードへのコピーに失敗しました');
+            return false;
+        }
+    }, [getSelectionUrl, showToast]);
+
+    const handleCopyAiPrompt = useCallback(async () => {
+        const llmsTxtUrl = new URL('llms.txt', getAppBaseUrl()).toString();
+        const prompt = buildAiPrompt(llmsTxtUrl);
+        try {
+            await navigator.clipboard.writeText(prompt);
+            showToast('AI相談用プロンプトをコピーしました');
+        } catch {
+            showToast('クリップボードへのコピーに失敗しました');
+        }
+    }, [showToast]);
 
     // --- フィルタリング ---
 
@@ -319,6 +469,7 @@ export default function App() {
         <div className="min-h-screen bg-slate-100 text-slate-800 font-sans relative">
             <Header
                 onAboutOpen={openAbout}
+                onCopyAiPrompt={handleCopyAiPrompt}
                 onExport={() => {
                     /* TODO: issue #12 */
                 }}
@@ -330,6 +481,13 @@ export default function App() {
 
             {dataWarnings.length > 0 && (
                 <GlobalWarningBanner messages={dataWarnings} type="warning" />
+            )}
+
+            {selectionUrlWarnings.length > 0 && (
+                <GlobalWarningBanner
+                    messages={selectionUrlWarnings}
+                    type="warning"
+                />
             )}
 
             {NOTICE_TYPE_VALUES.map((level) => {
@@ -353,8 +511,11 @@ export default function App() {
                             scrapList={allScrapList}
                             comparison={comparisonResult.comparison}
                             hasBaseMission={!!baseMission}
+                            onCopyJson={handleCopyResultJson}
                         />
-                        <SelectedMissionsSummary />
+                        <SelectedMissionsSummary
+                            onCopyUrl={handleCopySelectionUrl}
+                        />
                     </div>
                 </aside>
 
@@ -415,6 +576,16 @@ export default function App() {
             />
 
             <AboutModal isOpen={isAboutModalOpen} onClose={markAboutShown} />
+
+            {toastMessage && (
+                <div
+                    role="status"
+                    aria-live="polite"
+                    className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 bg-slate-800 text-white text-sm px-4 py-2 rounded-lg shadow-lg"
+                >
+                    {toastMessage}
+                </div>
+            )}
         </div>
     );
 }

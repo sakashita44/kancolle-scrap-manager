@@ -14,9 +14,19 @@ export interface SelectionSlice {
     baseMission: SelectedMissionEntry | null;
     auxiliaryMissions: SelectedMissionEntry[];
     selectionInitialized: boolean;
+    selectionUrlWarnings: string[];
 
     // アクション
     initSelection: (validMissionIds: Set<string>) => void;
+    /**
+     * 選択状態を指定値で一括置換し、`selectionInitialized` を `true` にする。
+     * 呼び出し元で検証済みの値を渡す前提。戻り値は SessionStorage への保存成否を表す。
+     */
+    replaceSelection: (
+        baseMission: SelectedMissionEntry | null,
+        auxiliaryMissions: SelectedMissionEntry[],
+    ) => boolean;
+    setSelectionUrlWarnings: (warnings: string[]) => void;
     selectBaseMission: (missionId: string) => void;
     deselectBaseMission: () => void;
     selectAuxiliaryMission: (missionId: string) => void;
@@ -31,8 +41,8 @@ export interface SelectionSlice {
 function persistSelection(
     base: SelectedMissionEntry | null,
     aux: SelectedMissionEntry[],
-): void {
-    saveSelectedMissions({
+): boolean {
+    return saveSelectedMissions({
         baseMission: base,
         auxiliaryMissions: aux,
     });
@@ -56,6 +66,7 @@ export const createSelectionSlice: StateCreator<
     baseMission: null,
     auxiliaryMissions: [],
     selectionInitialized: false,
+    selectionUrlWarnings: [],
 
     initSelection: (validMissionIds) => {
         const saved = loadSelectedMissions();
@@ -85,6 +96,23 @@ export const createSelectionSlice: StateCreator<
         } else {
             set({ selectionInitialized: true });
         }
+    },
+
+    /**
+     * 選択状態を指定値で一括置換し、`selectionInitialized` を `true` にする。
+     * 呼び出し元で検証済みの値を渡す前提。戻り値は SessionStorage への保存成否を表す。
+     */
+    replaceSelection: (baseMission, auxiliaryMissions) => {
+        set({
+            baseMission,
+            auxiliaryMissions,
+            selectionInitialized: true,
+        });
+        return persistSelection(baseMission, auxiliaryMissions);
+    },
+
+    setSelectionUrlWarnings: (warnings) => {
+        set({ selectionUrlWarnings: warnings });
     },
 
     selectBaseMission: (missionId) => {

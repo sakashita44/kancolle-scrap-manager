@@ -60,7 +60,7 @@ export default function AboutModal({ isOpen, onClose }: Props) {
                             すべてのユーザーデータ（装備・任務・設定）は、お使いのブラウザ内（LocalStorage）にのみ保存されます。
                         </p>
                         <p>
-                            入力されたデータが外部サーバーへ送信されることはありません。
+                            登録されたデータがサーバー側で収集・保存されることはありません。
                         </p>
                         <p className="text-amber-700 font-medium">
                             シークレットモード（プライベートブラウジング）ではブラウザを閉じるとデータが消失します。通常モードでのご利用を推奨します。
