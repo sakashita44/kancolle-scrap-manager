@@ -38,14 +38,29 @@ const UPLOAD_SETTINGS = {
 
 /**
  * 現在のGitブランチを取得
- * @returns {string} ブランチ名
+ * @returns {string | null} ブランチ名。detached HEAD または取得失敗時は null
  */
 function getCurrentBranch() {
   try {
-    return execSync('git branch --show-current', { encoding: 'utf8' }).trim()
+    const branch = execSync('git branch --show-current', { encoding: 'utf8' }).trim()
+    return branch || null
   } catch (error) {
-    console.warn('⚠️  Gitブランチの取得に失敗しました（Git管理外の可能性があります）')
-    return 'unknown'
+    console.warn('⚠️  Gitブランチの取得に失敗しました')
+    return null
+  }
+}
+
+/**
+ * 未コミット変更の有無を返す。
+ * Git 状態を取得できない場合も誤デプロイ防止のため `true` を返す。
+ */
+function hasUncommittedChanges() {
+  try {
+    const output = execSync('git status --porcelain', { encoding: 'utf8' }).trim()
+    return output.length > 0
+  } catch (error) {
+    console.error('❌ Git状態の確認に失敗しました')
+    return true
   }
 }
 
@@ -129,15 +144,19 @@ async function deployToFTP() {
  * メイン処理
  */
 async function main() {
-  console.log('🚢 艦これ工廠任務廃棄マネージャー - デプロイスクリプト\n')
+  console.log('🚢 艦これ 工廠任務廃棄マネージャー - デプロイスクリプト\n')
 
-  // 1. ブランチチェック
   const currentBranch = getCurrentBranch()
-  console.log(`📍 現在のブランチ: ${currentBranch}`)
+  console.log(`📍 現在のブランチ: ${currentBranch ?? '不明'}`)
 
-  if (currentBranch !== 'main' && currentBranch !== 'unknown') {
-    console.error('❌ mainブランチではありません')
+  if (currentBranch !== 'main') {
+    console.error('❌ mainブランチではないためデプロイを中止します')
     console.error('   事故防止のため、デプロイはmainブランチからのみ実行できます')
+    process.exit(1)
+  }
+
+  if (hasUncommittedChanges()) {
+    console.error('❌ 未コミットの変更があるかGit状態を確認できないためデプロイを中止します')
     process.exit(1)
   }
 
