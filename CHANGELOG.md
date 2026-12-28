@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+
+- 選択中の任務モデル・ストア・計算・スキーマから到達不能だった実行回数(`count`)を削除 (#184)
+
 ## [2.3.0] - 2026-12-28
 
 ### Added

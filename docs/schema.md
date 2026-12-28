@@ -373,13 +373,11 @@ items.sort((a, b) => {
 ```json
 {
     "baseMission": {
-        "missionId": "m_ms_daily_scrap_1",
-        "count": 1
+        "missionId": "m_ms_daily_scrap_1"
     },
     "auxiliaryMissions": [
         {
-            "missionId": "u_ms_123e4567-e89b-12d3-a456-426614174001",
-            "count": 1
+            "missionId": "u_ms_123e4567-e89b-12d3-a456-426614174001"
         }
     ]
 }
@@ -395,7 +393,6 @@ items.sort((a, b) => {
 | フィールド  | 型     | 必須 | 制約         | 説明           |
 | :---------- | :----- | :--- | :----------- | :------------- |
 | `missionId` | String | ○    | 任務IDに対応 | 選択中の任務ID |
-| `count`     | Number | ○    | 1〜99        | 任務の遂行回数 |
 
 ### エクスポート/インポートデータ
 

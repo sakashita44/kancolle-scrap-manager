@@ -23,8 +23,6 @@ export interface SelectionSlice {
     deselectAuxiliaryMission: (missionId: string) => void;
     deselectMission: (missionId: string) => void;
     toggleMission: (missionId: string) => void;
-    updateBaseMissionCount: (count: number) => void;
-    updateAuxiliaryMissionCount: (missionId: string, count: number) => void;
     clearSelection: () => void;
 }
 
@@ -45,10 +43,6 @@ function totalSelected(
     aux: SelectedMissionEntry[],
 ): number {
     return (base ? 1 : 0) + aux.length;
-}
-
-function clampMissionCount(count: number): number {
-    return Math.max(1, Math.min(LIMITS.MISSION_COUNT_MAX, count));
 }
 
 // --- Slice 生成 ---
@@ -95,31 +89,17 @@ export const createSelectionSlice: StateCreator<
 
     selectBaseMission: (missionId) => {
         const { auxiliaryMissions, baseMission } = get();
-        const selectedAuxMission = auxiliaryMissions.find(
-            (m) => m.missionId === missionId,
-        );
-        // 既に補助任務として選択されている場合は除外
         const filteredAux = auxiliaryMissions.filter(
             (m) => m.missionId !== missionId,
         );
-        const newBase: SelectedMissionEntry = {
-            missionId,
-            count: selectedAuxMission?.count ?? 1,
-        };
+        const newBase: SelectedMissionEntry = { missionId };
 
-        // 旧ベース任務を補助に移動
         let newAux = filteredAux;
         if (
             baseMission &&
             totalSelected(newBase, filteredAux) < LIMITS.SELECTED_MISSIONS_MAX
         ) {
-            newAux = [
-                ...filteredAux,
-                {
-                    missionId: baseMission.missionId,
-                    count: baseMission.count,
-                },
-            ];
+            newAux = [...filteredAux, { missionId: baseMission.missionId }];
         }
 
         set({ baseMission: newBase, auxiliaryMissions: newAux });
@@ -145,7 +125,7 @@ export const createSelectionSlice: StateCreator<
         if (auxiliaryMissions.some((m) => m.missionId === missionId)) return;
         if (baseMission?.missionId === missionId) return;
 
-        const newAux = [...auxiliaryMissions, { missionId, count: 1 }];
+        const newAux = [...auxiliaryMissions, { missionId }];
         set({ auxiliaryMissions: newAux });
         persistSelection(baseMission, newAux);
     },
@@ -179,25 +159,6 @@ export const createSelectionSlice: StateCreator<
         } else {
             get().selectAuxiliaryMission(missionId);
         }
-    },
-
-    updateBaseMissionCount: (count) => {
-        const { baseMission, auxiliaryMissions } = get();
-        if (!baseMission) return;
-        const updated = { ...baseMission, count: clampMissionCount(count) };
-        set({ baseMission: updated });
-        persistSelection(updated, auxiliaryMissions);
-    },
-
-    updateAuxiliaryMissionCount: (missionId, count) => {
-        const { baseMission, auxiliaryMissions } = get();
-        const newAux = auxiliaryMissions.map((m) =>
-            m.missionId === missionId
-                ? { ...m, count: clampMissionCount(count) }
-                : m,
-        );
-        set({ auxiliaryMissions: newAux });
-        persistSelection(baseMission, newAux);
     },
 
     clearSelection: () => {

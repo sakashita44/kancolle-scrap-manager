@@ -114,9 +114,10 @@ export type MissionsData = z.infer<typeof missionsDataSchema>;
 
 // --- 選択中任務（SessionStorage） ---
 
+// SessionStorage の保存データにスキーマ外のフィールドが含まれていても検証失敗にせず除去するため、
+// .strict() を付けず Zod 既定の挙動を維持する
 const selectedMissionEntrySchema = z.object({
     missionId: z.string(),
-    count: z.number(),
 });
 
 export const selectedMissionsSchema = z

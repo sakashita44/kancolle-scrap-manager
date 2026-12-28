@@ -172,7 +172,7 @@ function expandRequirements(
                 missionName: mission.name,
                 kind: req.kind,
                 targetId: req.id,
-                count: req.count * selected.count,
+                count: req.count,
             });
         }
     }

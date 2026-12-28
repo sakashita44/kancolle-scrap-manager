@@ -116,8 +116,8 @@ describe('calculateScrapList', () => {
             { kind: REQUIREMENT_KIND.EQUIPMENT, id: eq1.id, count: 5 },
         ]);
         const selected: SelectedMissionEntry[] = [
-            { missionId: 'A', count: 1 },
-            { missionId: 'B', count: 1 },
+            { missionId: 'A' },
+            { missionId: 'B' },
         ];
 
         const { scrapList } = calculateScrapList(
@@ -140,8 +140,8 @@ describe('calculateScrapList', () => {
             { kind: REQUIREMENT_KIND.EQUIPMENT, id: eq1.id, count: 2 },
         ]);
         const selected: SelectedMissionEntry[] = [
-            { missionId: 'A', count: 1 },
-            { missionId: 'B', count: 1 },
+            { missionId: 'A' },
+            { missionId: 'B' },
         ];
 
         const { scrapList } = calculateScrapList(
@@ -166,8 +166,8 @@ describe('calculateScrapList', () => {
             { kind: REQUIREMENT_KIND.EQUIPMENT, id: eq1.id, count: 3 },
         ]);
         const selected: SelectedMissionEntry[] = [
-            { missionId: 'A', count: 1 },
-            { missionId: 'B', count: 1 },
+            { missionId: 'A' },
+            { missionId: 'B' },
         ];
 
         const { scrapList } = calculateScrapList(
@@ -181,23 +181,6 @@ describe('calculateScrapList', () => {
         const catItem = scrapList.find((s) => s.targetId === cat1.id);
         expect(catItem).toBeUndefined();
         expect(scrapList.find((s) => s.targetId === eq1.id)?.count).toBe(3);
-    });
-
-    it('任務count乗算: count=3の任務は要求数が3倍になる', () => {
-        const mission = makeMission('A', [
-            { kind: REQUIREMENT_KIND.EQUIPMENT, id: eq1.id, count: 2 },
-        ]);
-        const selected: SelectedMissionEntry[] = [{ missionId: 'A', count: 3 }];
-
-        const { scrapList } = calculateScrapList(
-            selected,
-            [mission],
-            equipmentMap,
-            categoryMap,
-            requirementCategoryGroupMap,
-        );
-
-        expect(scrapList.find((s) => s.targetId === eq1.id)?.count).toBe(6);
     });
 
     it('categoryGroup要求のカテゴリIDがすべて無効な場合, 要求は計算から除外される', () => {
@@ -222,7 +205,7 @@ describe('calculateScrapList', () => {
         ]);
 
         const { scrapList, warnings } = calculateScrapList(
-            [{ missionId: 'A', count: 1 }],
+            [{ missionId: 'A' }],
             [mission],
             equipmentMap,
             categoryMap,
@@ -254,9 +237,9 @@ describe('calculateScrapList', () => {
 
         const { scrapList } = calculateScrapList(
             [
-                { missionId: 'group', count: 1 },
-                { missionId: 'category', count: 1 },
-                { missionId: 'equipment', count: 1 },
+                { missionId: 'group' },
+                { missionId: 'category' },
+                { missionId: 'equipment' },
             ],
             [missionGroup, missionCategory, missionEquipment],
             equipmentMap,
@@ -309,10 +292,7 @@ describe('calculateScrapList', () => {
         ]);
 
         const { scrapList, warnings } = calculateScrapList(
-            [
-                { missionId: 'group', count: 1 },
-                { missionId: 'equipment', count: 1 },
-            ],
+            [{ missionId: 'group' }, { missionId: 'equipment' }],
             [missionGroup, missionEquipment],
             equipmentMap,
             categoryMap,
@@ -346,8 +326,8 @@ describe('calculateScrapComparison', () => {
 
         const { comparison } = calculateScrapComparison(
             {
-                baseMission: { missionId: 'base', count: 1 },
-                auxiliaryMissions: [{ missionId: 'aux', count: 1 }],
+                baseMission: { missionId: 'base' },
+                auxiliaryMissions: [{ missionId: 'aux' }],
             },
             [baseMission, auxMission],
             equipmentMap,
@@ -378,10 +358,7 @@ describe('calculateScrapComparison', () => {
         ]);
 
         const { scrapList } = calculateScrapList(
-            [
-                { missionId: 'A', count: 1 },
-                { missionId: 'B', count: 1 },
-            ],
+            [{ missionId: 'A' }, { missionId: 'B' }],
             [missionA, missionB],
             equipmentMap,
             categoryMap,
@@ -407,10 +384,7 @@ describe('calculateScrapComparison', () => {
         ]);
 
         const { scrapList } = calculateScrapList(
-            [
-                { missionId: 'A', count: 1 },
-                { missionId: 'B', count: 1 },
-            ],
+            [{ missionId: 'A' }, { missionId: 'B' }],
             [missionA, missionB],
             equipmentMap,
             categoryMap,
@@ -438,10 +412,7 @@ describe('calculateScrapComparison', () => {
         ]);
 
         const { scrapList } = calculateScrapList(
-            [
-                { missionId: 'A', count: 1 },
-                { missionId: 'B', count: 1 },
-            ],
+            [{ missionId: 'A' }, { missionId: 'B' }],
             [missionA, missionB],
             equipmentMap,
             categoryMap,
@@ -456,29 +427,6 @@ describe('calculateScrapComparison', () => {
         );
         expect(categoryItem?.count).toBe(2);
         expect(groupItem?.count).toBe(3);
-    });
-
-    it('categoryGroup要求のcount乗算: 任務countが要求数に反映される', () => {
-        const missionA = makeMission('A', [
-            {
-                kind: REQUIREMENT_KIND.CATEGORY_GROUP,
-                id: requirementCategoryGroup.id,
-                count: 2,
-            },
-        ]);
-
-        const { scrapList } = calculateScrapList(
-            [{ missionId: 'A', count: 3 }],
-            [missionA],
-            equipmentMap,
-            categoryMap,
-            requirementCategoryGroupMap,
-        );
-
-        const groupItem = scrapList.find(
-            (item) => item.targetKind === REQUIREMENT_KIND.CATEGORY_GROUP,
-        );
-        expect(groupItem?.count).toBe(6);
     });
 
     it('逆方向包含なし: ベースcategoryは補助categoryGroupだけでは充足しない', () => {
@@ -499,8 +447,8 @@ describe('calculateScrapComparison', () => {
 
         const { comparison } = calculateScrapComparison(
             {
-                baseMission: { missionId: 'base', count: 1 },
-                auxiliaryMissions: [{ missionId: 'aux', count: 1 }],
+                baseMission: { missionId: 'base' },
+                auxiliaryMissions: [{ missionId: 'aux' }],
             },
             [baseMission, auxMission],
             equipmentMap,
@@ -538,8 +486,8 @@ describe('calculateScrapComparison', () => {
 
         const { comparison } = calculateScrapComparison(
             {
-                baseMission: { missionId: 'base', count: 1 },
-                auxiliaryMissions: [{ missionId: 'aux', count: 1 }],
+                baseMission: { missionId: 'base' },
+                auxiliaryMissions: [{ missionId: 'aux' }],
             },
             [baseMission, auxMission],
             equipmentMap,
@@ -564,8 +512,8 @@ describe('calculateScrapComparison', () => {
 
         const { comparison } = calculateScrapComparison(
             {
-                baseMission: { missionId: 'base', count: 1 },
-                auxiliaryMissions: [{ missionId: 'aux', count: 1 }],
+                baseMission: { missionId: 'base' },
+                auxiliaryMissions: [{ missionId: 'aux' }],
             },
             [baseMission, auxMission],
             equipmentMap,
@@ -598,8 +546,8 @@ describe('calculateScrapComparison', () => {
 
         const { comparison } = calculateScrapComparison(
             {
-                baseMission: { missionId: 'base', count: 1 },
-                auxiliaryMissions: [{ missionId: 'aux', count: 1 }],
+                baseMission: { missionId: 'base' },
+                auxiliaryMissions: [{ missionId: 'aux' }],
             },
             [baseMission, auxMission],
             equipmentMap,
@@ -628,8 +576,8 @@ describe('calculateScrapComparison', () => {
 
         const { comparison } = calculateScrapComparison(
             {
-                baseMission: { missionId: 'base', count: 1 },
-                auxiliaryMissions: [{ missionId: 'aux', count: 1 }],
+                baseMission: { missionId: 'base' },
+                auxiliaryMissions: [{ missionId: 'aux' }],
             },
             [baseMission, auxMission],
             equipmentMap,
@@ -659,8 +607,8 @@ describe('calculateScrapComparison', () => {
 
         const { comparison } = calculateScrapComparison(
             {
-                baseMission: { missionId: 'base', count: 1 },
-                auxiliaryMissions: [{ missionId: 'aux', count: 1 }],
+                baseMission: { missionId: 'base' },
+                auxiliaryMissions: [{ missionId: 'aux' }],
             },
             allMissions,
             equipmentMap,
@@ -669,10 +617,7 @@ describe('calculateScrapComparison', () => {
         );
 
         const { scrapList } = calculateScrapList(
-            [
-                { missionId: 'base', count: 1 },
-                { missionId: 'aux', count: 1 },
-            ],
+            [{ missionId: 'base' }, { missionId: 'aux' }],
             allMissions,
             equipmentMap,
             categoryMap,

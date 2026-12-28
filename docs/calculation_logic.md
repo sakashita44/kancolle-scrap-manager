@@ -20,12 +20,12 @@
 
 ### 選択任務リスト
 
-ユーザーが選択した任務のエントリリスト(最大8件). 各エントリは任務IDと遂行回数(count)を持つ.
+ユーザーが選択した任務のエントリリスト(最大8件). 各エントリは任務IDを持つ.
 
 ```typescript
 const selectedMissions: SelectedMissionEntry[] = [
-    { missionId: 'm_ms_daily_scrap_1', count: 1 },
-    { missionId: 'm_ms_weekly_scrap_1', count: 1 },
+    { missionId: 'm_ms_daily_scrap_1' },
+    { missionId: 'm_ms_weekly_scrap_1' },
 ];
 ```
 
@@ -77,7 +77,7 @@ const scrapList: ScrapListItem[] = [
 
 ### フェーズ2: 要求装備の展開
 
-選択された各任務の要求装備リスト(`reqs`)を全て抽出する. 各要求の`count`は任務の遂行回数(`selected.count`)を乗算する.
+選択された各任務の要求装備リスト(`reqs`)を全て抽出する.
 
 ```typescript
 interface ExpandedRequirement {
@@ -100,7 +100,7 @@ for (const selected of selectedMissions) {
             missionName: mission.name,
             kind: req.kind, // 'equipment' or 'category' or 'categoryGroup'
             targetId: req.id, // 装備ID or カテゴリID or 要求カテゴリグループID
-            count: req.count * selected.count,
+            count: req.count,
         });
     }
 }
