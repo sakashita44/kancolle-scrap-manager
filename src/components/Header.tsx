@@ -6,14 +6,12 @@ import {
     Info,
     ExternalLink,
     AlertTriangle,
-    Sparkles,
 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useToggle } from '../hooks';
 
 interface HeaderProps {
     onAboutOpen: () => void;
-    onCopyAiPrompt: () => void;
     onExport: () => void;
     onImport: () => void;
     onDataReset: () => void;
@@ -21,7 +19,6 @@ interface HeaderProps {
 
 export default function Header({
     onAboutOpen,
-    onCopyAiPrompt,
     onExport,
     onImport,
     onDataReset,
@@ -65,6 +62,14 @@ export default function Header({
             '_blank',
             'noopener,noreferrer',
         );
+    };
+
+    const handleLlmsTxtClick = () => {
+        const llmsTxtUrl = new URL(
+            'llms.txt',
+            new URL(import.meta.env.BASE_URL, window.location.origin),
+        ).toString();
+        window.open(llmsTxtUrl, '_blank', 'noopener,noreferrer');
     };
 
     return (
@@ -123,15 +128,6 @@ export default function Header({
                             <div className="py-1">
                                 <button
                                     onClick={() =>
-                                        handleMenuItemClick(onCopyAiPrompt)
-                                    }
-                                    className="w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2"
-                                >
-                                    <Sparkles className="w-4 h-4 text-teal-600" />
-                                    AI相談用プロンプトをコピー
-                                </button>
-                                <button
-                                    onClick={() =>
                                         handleMenuItemClick(onAboutOpen)
                                     }
                                     className="w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2"
@@ -142,6 +138,15 @@ export default function Header({
                             </div>
                             <div className="border-t border-slate-200" />
                             <div className="py-1">
+                                <button
+                                    onClick={() =>
+                                        handleMenuItemClick(handleLlmsTxtClick)
+                                    }
+                                    className="w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                                >
+                                    <ExternalLink className="w-4 h-4" />
+                                    AI向けデータ (llms.txt)
+                                </button>
                                 <button
                                     onClick={() =>
                                         handleMenuItemClick(handleGitHubClick)

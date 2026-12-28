@@ -4,7 +4,7 @@ export {
     groupScrapListByCategory,
     type ScrapCategorySection,
 } from './scrapListFormatters';
-export { buildLlmsTxt, buildAiPrompt, type AiContextInput } from './aiContext';
+export { buildLlmsTxt, type AiContextInput } from './aiContext';
 export {
     buildScrapResultExport,
     buildScrapResultJson,

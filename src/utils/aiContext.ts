@@ -79,6 +79,9 @@ export function buildLlmsTxt(input: AiContextInput): string {
     );
     lines.push('');
     lines.push(`- 公開URL: ${siteUrl}`);
+    lines.push(
+        '- リポジトリ: https://github.com/sakashita44/kancolle-scrap-manager （詳細な計算仕様: `docs/calculation_logic.md` / `src/domain/scrapCalculation.ts`）',
+    );
     lines.push(`- マスタ最終更新日: ${input.updatedAt}`);
     lines.push(`- 収録公式任務数: ${input.missions.length}件`);
     lines.push('');
@@ -102,10 +105,13 @@ export function buildLlmsTxt(input: AiContextInput): string {
         '1. **MAX集計**: 複数の任務が同じ対象を要求する場合、合計ではなく最大値のみ廃棄すれば同時に満たせる。',
     );
     lines.push(
-        '2. **3階層包含（一方向）**: 個別装備要求は所属カテゴリの要求数を充足し、個別装備とカテゴリ要求は複合カテゴリの要求数を充足する（逆は不可）。',
+        '2. **3階層包含（一方向）**: 個別装備要求は所属カテゴリの要求数を充足し、個別装備とカテゴリ要求は複合カテゴリの要求数を充足する（逆は不可）。同一カテゴリ内の異なる個別装備同士は重複せず合算される。',
     );
     lines.push(
         '3. **ベース任務比較**: `base` を指定すると、補助任務の廃棄だけでベース任務の要求をどれだけ満たせるかの過不足を確認できる。',
+    );
+    lines.push(
+        '4. **未着手前提**: 計算は各任務の未着手状態（満額）を前提としており、途中進捗（50%/80%達成など）は反映されない。',
     );
     lines.push('');
 
@@ -130,7 +136,7 @@ export function buildLlmsTxt(input: AiContextInput): string {
         '- 同名の任務が複数存在する（例: 「機種転換」「「特注家具」の調達」など）。要求装備まで同一で一意に特定できない場合は推測で確定せず、候補IDを示して利用者へ確認すること。',
     );
     lines.push(
-        '- 単発任務（OneTime）の達成状況や期間限定任務の開催有無は本データに含まれないため、必要に応じて利用者へ確認すること。',
+        '- 本データは廃棄条件のみを収録している。廃棄以外の達成条件（旗艦・改修装備・準備資材・装備消費など）や、任務の前提関係・後続任務の出現条件・同時受注可否・単発任務の達成状況・期間限定任務の開催有無は含まれないため、必要に応じて艦これ Wiki やゲーム内で確認するよう案内すること。',
     );
     lines.push(
         '- 組み合わせ候補には必ず上記のURL書式で選択済みリンクを提示し、最終的な廃棄リストの確認はアプリ上で行うよう案内すること。',
@@ -166,19 +172,4 @@ export function buildLlmsTxt(input: AiContextInput): string {
     }
 
     return `${lines.join('\n').trimEnd()}\n`;
-}
-
-export function buildAiPrompt(llmsTxtUrl: string): string {
-    return [
-        '以下の URL の情報（llms.txt）を読み込んで、艦これの工廠廃棄任務の組み合わせ相談に乗ってください。',
-        llmsTxtUrl,
-        '',
-        '進め方:',
-        `- 私が伝えるやりたい任務・周期・手持ち装備などの条件に合わせて、廃棄の重複効率が良い任務の組み合わせ候補（最大${LIMITS.SELECTED_MISSIONS_MAX}件）を提案してください。`,
-        '- 提案には、そのまま開ける選択済みURL（?base=...&aux=...）を必ず付けてください。',
-        '- 同名任務や単発任務の達成状況など確定できない点は、推測で決めつけず候補を示して確認してください。',
-        '',
-        '相談内容:',
-        '（ここにやりたい任務や条件を書いてください）',
-    ].join('\n');
 }

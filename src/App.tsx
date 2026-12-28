@@ -23,7 +23,7 @@ import {
     NOTICE_TYPE_VALUES,
 } from './schema';
 import { useStorageWatcher } from './hooks';
-import { buildAiPrompt, buildScrapResultJson } from './utils';
+import { buildScrapResultJson } from './utils';
 import appNotices from './data/notices.json';
 import masterDataMetadata from './data/masterDataMetadata.json';
 import {
@@ -298,17 +298,6 @@ export default function App() {
         }
     }, [getSelectionUrl, showToast]);
 
-    const handleCopyAiPrompt = useCallback(async () => {
-        const llmsTxtUrl = new URL('llms.txt', getAppBaseUrl()).toString();
-        const prompt = buildAiPrompt(llmsTxtUrl);
-        try {
-            await navigator.clipboard.writeText(prompt);
-            showToast('AI相談用プロンプトをコピーしました');
-        } catch {
-            showToast('クリップボードへのコピーに失敗しました');
-        }
-    }, [showToast]);
-
     // --- フィルタリング ---
 
     const filteredMissions = useMemo(() => {
@@ -469,7 +458,6 @@ export default function App() {
         <div className="min-h-screen bg-slate-100 text-slate-800 font-sans relative">
             <Header
                 onAboutOpen={openAbout}
-                onCopyAiPrompt={handleCopyAiPrompt}
                 onExport={() => {
                     /* TODO: issue #12 */
                 }}
