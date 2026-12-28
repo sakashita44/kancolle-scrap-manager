@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Aboutにマスタデータの最終更新日を表示し、既存のバナーで更新日と追加件数を告知
+
+### Changed
+
+- データの追加や訂正をpatchとするアプリ版数の判定基準と、更新日および更新告知の保守手順を明文化
+
 ### Removed
 
 - 選択中の任務モデル・ストア・計算・スキーマから到達不能だった実行回数(`count`)を削除 (#184)
