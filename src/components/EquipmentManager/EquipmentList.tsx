@@ -122,7 +122,7 @@ export default function EquipmentList({
     };
 
     const getCategoryName = (catId: string) =>
-        categories.find((c) => c.id === catId)?.name ?? '不明';
+        categories.find((c) => c.id === catId)?.name ?? '不明なカテゴリ';
 
     return (
         <div>

@@ -1,4 +1,5 @@
 import { ExternalLink } from 'lucide-react';
+import { APP_META } from '../schema';
 import Modal from './Modal';
 import masterDataMetadata from '../data/masterDataMetadata.json';
 
@@ -9,14 +10,13 @@ interface Props {
 
 export default function AboutModal({ isOpen, onClose }: Props) {
     const version = __APP_VERSION__;
-    const repoUrl = 'https://github.com/sakashita44/kancolle-scrap-manager';
 
     return (
         <Modal isOpen={isOpen} title="About" onClose={onClose}>
             <div className="space-y-4">
                 <div>
                     <h4 className="font-bold text-lg text-slate-800">
-                        艦これ 工廠任務廃棄マネージャー
+                        {APP_META.NAME}
                     </h4>
                     <p className="text-sm text-slate-500 mt-1">
                         Version {version}
@@ -77,13 +77,13 @@ export default function AboutModal({ isOpen, onClose }: Props) {
                             ライセンス: MIT License
                         </p>
                         <a
-                            href={repoUrl}
+                            href={APP_META.REPOSITORY_URL}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-sm text-teal-600 hover:text-teal-700 hover:underline"
                         >
                             <ExternalLink className="w-4 h-4" />
-                            GitHub: sakashita44/kancolle-scrap-manager
+                            GitHub: {APP_META.REPOSITORY_SLUG}
                         </a>
                         <p className="text-sm text-slate-600">
                             開発者: Y Sakashita

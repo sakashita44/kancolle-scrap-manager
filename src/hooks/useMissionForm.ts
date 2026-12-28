@@ -3,6 +3,7 @@ import { useForm, useFieldArray, type SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
     LIMITS,
+    PERIOD,
     REQUIREMENT_KIND,
     type MissionFormValues,
     type PersistedMission,
@@ -13,6 +14,7 @@ import {
     selectAllMissions,
     selectRequirementOptions,
 } from '../store';
+import { decodeRequirementKey } from '../utils';
 
 interface UseMissionFormOptions {
     editingMission: PersistedMission | null;
@@ -47,7 +49,7 @@ export function useMissionForm({
         mode: 'onChange',
         defaultValues: {
             name: editingMission?.name || '',
-            period: editingMission?.period || 'Weekly',
+            period: editingMission?.period || PERIOD.WEEKLY,
             reqs:
                 editingMission?.reqs && editingMission.reqs.length > 0
                     ? editingMission.reqs.map((req) => ({
@@ -137,15 +139,10 @@ export function useMissionForm({
     // 要求装備の選択変更ハンドラ
     const handleRequirementChange = useCallback(
         (index: number, compositeValue: string) => {
-            const separatorIndex = compositeValue.indexOf(':');
-            if (separatorIndex === -1) return;
-            const kind = compositeValue.slice(0, separatorIndex);
-            const id = compositeValue.slice(separatorIndex + 1);
-            setValue(
-                `reqs.${index}.kind` as const,
-                kind as MissionFormValues['reqs'][0]['kind'],
-            );
-            setValue(`reqs.${index}.id` as const, id);
+            const decoded = decodeRequirementKey(compositeValue);
+            if (!decoded) return;
+            setValue(`reqs.${index}.kind` as const, decoded.kind);
+            setValue(`reqs.${index}.id` as const, decoded.id);
             setTimeout(() => trigger('reqs'), 0);
         },
         [setValue, trigger],

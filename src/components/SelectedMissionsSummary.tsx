@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
 import { Check, X, ChevronUp, ChevronDown, Target, Link } from 'lucide-react';
-import { LIMITS, REQUIREMENT_KIND } from '../schema';
-import { useToggle } from '../hooks';
+import { LIMITS } from '../schema';
+import { useToggle, useCopyFeedback } from '../hooks';
 import {
     useStore,
     selectCategoryMap,
@@ -10,7 +9,7 @@ import {
     selectRequirementCategoryGroupMap,
     selectSelectedCount,
 } from '../store';
-import { getRequirementDisplayName, cn } from '../utils';
+import { formatRequirementWithCount, cn } from '../utils';
 
 interface SelectedMissionsSummaryProps {
     /** コピー成功時に true を返す。true の場合のみ一時的に「コピー済」表示へ切り替える */
@@ -35,29 +34,8 @@ export default function SelectedMissionsSummary({
     const clearSelection = useStore((s) => s.clearSelection);
 
     const [isOpen, { toggle }] = useToggle(true);
-    const [copied, setCopied] = useState(false);
-    const copiedTimerRef = useRef<number | null>(null);
-
-    useEffect(() => {
-        return () => {
-            if (copiedTimerRef.current !== null) {
-                window.clearTimeout(copiedTimerRef.current);
-            }
-        };
-    }, []);
-
-    const handleCopyUrlClick = async () => {
-        const ok = await onCopyUrl();
-        if (!ok) return;
-        setCopied(true);
-        if (copiedTimerRef.current !== null) {
-            window.clearTimeout(copiedTimerRef.current);
-        }
-        copiedTimerRef.current = window.setTimeout(() => {
-            setCopied(false);
-            copiedTimerRef.current = null;
-        }, 2000);
-    };
+    const { copied, handleCopy: handleCopyUrlClick } =
+        useCopyFeedback(onCopyUrl);
 
     const getEquipmentSummary = (missionId: string) => {
         const mission = missionMap.get(missionId);
@@ -65,20 +43,14 @@ export default function SelectedMissionsSummary({
             return '廃棄なし';
         }
         return mission.reqs
-            .map((req) => {
-                const name = getRequirementDisplayName(
+            .map((req) =>
+                formatRequirementWithCount(
                     req,
                     categoryMap,
                     equipmentMap,
                     requirementCategoryGroupMap,
-                );
-                const suffix =
-                    req.kind === REQUIREMENT_KIND.CATEGORY ||
-                    req.kind === REQUIREMENT_KIND.CATEGORY_GROUP
-                        ? '（種別不問）'
-                        : '';
-                return `${name}${suffix}×${req.count}`;
-            })
+                ),
+            )
             .join(', ');
     };
 

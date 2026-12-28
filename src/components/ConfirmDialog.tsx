@@ -55,7 +55,7 @@ export default function ConfirmDialog({
         };
         document.addEventListener('keydown', handleKeyDown);
         return () => document.removeEventListener('keydown', handleKeyDown);
-    }, [isOpen, onConfirm, onCancel]);
+    }, [isOpen, onCancel]);
 
     if (!isOpen) return null;
 
