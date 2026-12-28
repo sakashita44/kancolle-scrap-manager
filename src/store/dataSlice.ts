@@ -2,6 +2,7 @@ import type { StateCreator } from 'zustand';
 import type { AppState } from './index';
 import {
     ID_PREFIX,
+    STORAGE_KEYS,
     type PersistedCategory,
     type PersistedEquipment,
     type PersistedMission,
@@ -14,16 +15,19 @@ import {
     saveUserEquipments,
     loadUserMissions,
     saveUserMissions,
+    type LoadArrayOptions,
 } from './storage';
 
 /**
  * ユーザー定義のカテゴリ・装備・任務の状態と永続化を管理する Slice。
- * 更新系アクションは LocalStorage への保存成否にかかわらずメモリ上の状態を更新し、保存結果に応じて `dataWarnings` の保存エラー警告を追加・解除する。
+ * 更新系アクションは LocalStorage への保存成否にかかわらずメモリ上の状態を更新し、キー単位の書き込み成否を `failedStorageKeys` と `dataWarnings` へ反映する。
  */
 export interface DataSlice {
     userCategories: PersistedCategory[];
     userEquipments: PersistedEquipment[];
     userMissions: PersistedMission[];
+    loadWarnings: string[];
+    failedStorageKeys: string[];
     dataWarnings: string[];
 
     addUserCategory: (name: string) => void;
@@ -43,16 +47,29 @@ export interface DataSlice {
     deleteCategoryWithDependents: (categoryId: string) => void;
 
     /**
-     * LocalStorage からユーザーデータを読み込み、警告内容を `dataWarnings` に設定する。
-     * 破損データや形式不正を検出した場合、読み込み処理の中で LocalStorage が上書きされる。
+     * localStorage からユーザーデータを再読み込みし、`loadWarnings` を置き換える。
+     * 既存の `failedStorageKeys` は保持したまま `dataWarnings` を再構築する。
      */
-    initData: () => void;
+    initData: (options?: LoadArrayOptions) => void;
     resetAllUserData: () => void;
-    recordStorageWriteResult: (ok: boolean) => void;
+    /**
+     * ストレージキー単位で書き込み成否を記録し、`dataWarnings` を更新する。
+     * 失敗状態に変化がない場合はストアを更新しない。
+     */
+    recordStorageWriteResult: (key: string, ok: boolean) => void;
 }
 
 const STORAGE_WRITE_ERROR_MESSAGE =
     'データの保存に失敗しました。ブラウザのストレージ容量やプライベートモード設定を確認してください。';
+
+function buildDataWarnings(
+    loadWarnings: string[],
+    failedStorageKeys: string[],
+): string[] {
+    return failedStorageKeys.length > 0
+        ? [...loadWarnings, STORAGE_WRITE_ERROR_MESSAGE]
+        : [...loadWarnings];
+}
 
 function generateId(prefix: string): string {
     return `${prefix}${crypto.randomUUID()}`;
@@ -82,47 +99,50 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
     set,
     get,
 ) => {
-    const recordStorageWriteResult = (ok: boolean): void => {
-        const { dataWarnings } = get();
-        if (ok) {
-            if (dataWarnings.includes(STORAGE_WRITE_ERROR_MESSAGE)) {
-                set({
-                    dataWarnings: dataWarnings.filter(
-                        (w) => w !== STORAGE_WRITE_ERROR_MESSAGE,
-                    ),
-                });
-            }
-            return;
-        }
-        if (!dataWarnings.includes(STORAGE_WRITE_ERROR_MESSAGE)) {
-            set({
-                dataWarnings: [...dataWarnings, STORAGE_WRITE_ERROR_MESSAGE],
-            });
-        }
+    const recordStorageWriteResult = (key: string, ok: boolean): void => {
+        const { loadWarnings, failedStorageKeys } = get();
+        const hasKey = failedStorageKeys.includes(key);
+        if (ok && !hasKey) return;
+        if (!ok && hasKey) return;
+        const nextFailed = ok
+            ? failedStorageKeys.filter((k) => k !== key)
+            : [...failedStorageKeys, key];
+        set({
+            failedStorageKeys: nextFailed,
+            dataWarnings: buildDataWarnings(loadWarnings, nextFailed),
+        });
     };
 
     return {
         userCategories: [],
         userEquipments: [],
         userMissions: [],
+        loadWarnings: [],
+        failedStorageKeys: [],
         dataWarnings: [],
 
         recordStorageWriteResult,
 
-        initData: () => {
-            const catResult = loadUserCategories();
-            const eqResult = loadUserEquipments();
-            const msResult = loadUserMissions();
+        initData: (options) => {
+            const catResult = loadUserCategories(options);
+            const eqResult = loadUserEquipments(options);
+            const msResult = loadUserMissions(options);
+
+            const nextLoadWarnings = [
+                ...catResult.warnings,
+                ...eqResult.warnings,
+                ...msResult.warnings,
+            ];
 
             set({
                 userCategories: catResult.data,
                 userEquipments: eqResult.data,
                 userMissions: msResult.data,
-                dataWarnings: [
-                    ...catResult.warnings,
-                    ...eqResult.warnings,
-                    ...msResult.warnings,
-                ],
+                loadWarnings: nextLoadWarnings,
+                dataWarnings: buildDataWarnings(
+                    nextLoadWarnings,
+                    get().failedStorageKeys,
+                ),
             });
         },
 
@@ -135,7 +155,10 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
             };
             const updated = [...userCategories, newCategory];
             set({ userCategories: updated });
-            recordStorageWriteResult(saveUserCategories(updated));
+            recordStorageWriteResult(
+                STORAGE_KEYS.USER_CATEGORIES,
+                saveUserCategories(updated),
+            );
         },
 
         swapUserCategoryOrder: (id1, id2) => {
@@ -143,7 +166,10 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
             const updated = swapOrder(userCategories, id1, id2);
             if (updated === userCategories) return;
             set({ userCategories: updated });
-            recordStorageWriteResult(saveUserCategories(updated));
+            recordStorageWriteResult(
+                STORAGE_KEYS.USER_CATEGORIES,
+                saveUserCategories(updated),
+            );
         },
 
         addUserEquipment: (name, categoryId) => {
@@ -156,14 +182,20 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
             };
             const updated = [...userEquipments, newEquipment];
             set({ userEquipments: updated });
-            recordStorageWriteResult(saveUserEquipments(updated));
+            recordStorageWriteResult(
+                STORAGE_KEYS.USER_EQUIPMENTS,
+                saveUserEquipments(updated),
+            );
         },
 
         deleteUserEquipment: (id) => {
             const { userEquipments } = get();
             const updated = userEquipments.filter((e) => e.id !== id);
             set({ userEquipments: updated });
-            recordStorageWriteResult(saveUserEquipments(updated));
+            recordStorageWriteResult(
+                STORAGE_KEYS.USER_EQUIPMENTS,
+                saveUserEquipments(updated),
+            );
         },
 
         swapUserEquipmentOrder: (id1, id2) => {
@@ -171,7 +203,10 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
             const updated = swapOrder(userEquipments, id1, id2);
             if (updated === userEquipments) return;
             set({ userEquipments: updated });
-            recordStorageWriteResult(saveUserEquipments(updated));
+            recordStorageWriteResult(
+                STORAGE_KEYS.USER_EQUIPMENTS,
+                saveUserEquipments(updated),
+            );
         },
 
         saveMission: (formData, editingId) => {
@@ -194,7 +229,10 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
                         : m,
                 );
                 set({ userMissions: updated });
-                recordStorageWriteResult(saveUserMissions(updated));
+                recordStorageWriteResult(
+                    STORAGE_KEYS.USER_MISSIONS,
+                    saveUserMissions(updated),
+                );
             } else {
                 const newMission: PersistedMission = {
                     id: generateId(ID_PREFIX.USER_MISSION),
@@ -209,7 +247,10 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
                 };
                 const updated = [...userMissions, newMission];
                 set({ userMissions: updated });
-                recordStorageWriteResult(saveUserMissions(updated));
+                recordStorageWriteResult(
+                    STORAGE_KEYS.USER_MISSIONS,
+                    saveUserMissions(updated),
+                );
             }
         },
 
@@ -218,7 +259,10 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
             get().deselectMission(id);
             const updated = userMissions.filter((m) => m.id !== id);
             set({ userMissions: updated });
-            recordStorageWriteResult(saveUserMissions(updated));
+            recordStorageWriteResult(
+                STORAGE_KEYS.USER_MISSIONS,
+                saveUserMissions(updated),
+            );
         },
 
         deleteCategoryWithDependents: (categoryId) => {
@@ -235,23 +279,44 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
                 userCategories: updatedCategories,
                 userEquipments: updatedEquipments,
             });
-            const catSaved = saveUserCategories(updatedCategories);
-            const eqSaved = saveUserEquipments(updatedEquipments);
-            recordStorageWriteResult(catSaved && eqSaved);
+            recordStorageWriteResult(
+                STORAGE_KEYS.USER_CATEGORIES,
+                saveUserCategories(updatedCategories),
+            );
+            recordStorageWriteResult(
+                STORAGE_KEYS.USER_EQUIPMENTS,
+                saveUserEquipments(updatedEquipments),
+            );
         },
 
         resetAllUserData: () => {
             get().clearSelection();
+            const nextFailed = get().failedStorageKeys.filter(
+                (k) =>
+                    k !== STORAGE_KEYS.USER_CATEGORIES &&
+                    k !== STORAGE_KEYS.USER_EQUIPMENTS &&
+                    k !== STORAGE_KEYS.USER_MISSIONS,
+            );
             set({
                 userCategories: [],
                 userEquipments: [],
                 userMissions: [],
-                dataWarnings: [],
+                loadWarnings: [],
+                failedStorageKeys: nextFailed,
+                dataWarnings: buildDataWarnings([], nextFailed),
             });
-            const catSaved = saveUserCategories([]);
-            const eqSaved = saveUserEquipments([]);
-            const msSaved = saveUserMissions([]);
-            recordStorageWriteResult(catSaved && eqSaved && msSaved);
+            recordStorageWriteResult(
+                STORAGE_KEYS.USER_CATEGORIES,
+                saveUserCategories([]),
+            );
+            recordStorageWriteResult(
+                STORAGE_KEYS.USER_EQUIPMENTS,
+                saveUserEquipments([]),
+            );
+            recordStorageWriteResult(
+                STORAGE_KEYS.USER_MISSIONS,
+                saveUserMissions([]),
+            );
         },
     };
 };

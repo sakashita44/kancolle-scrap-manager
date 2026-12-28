@@ -1,18 +1,11 @@
-/**
- * 選択Slice
- * 任務の選択状態管理（ベース / 補助）
- */
-
 import type { StateCreator } from 'zustand';
 import type { AppState } from './index';
-import { LIMITS, type SelectedMissionEntry } from '../schema';
+import { LIMITS, STORAGE_KEYS, type SelectedMissionEntry } from '../schema';
 import { loadSelectedMissions, saveSelectedMissions } from './storage';
-
-// --- 型定義 ---
 
 /**
  * 任務の選択状態（ベース / 補助）を管理する Slice。
- * 選択状態を永続化するアクションは保存結果に応じて `recordStorageWriteResult` を呼び出す。
+ * 選択状態を永続化するアクションは `STORAGE_KEYS.SELECTED_MISSIONS` をキーとして保存結果を `recordStorageWriteResult` へ記録する。
  */
 export interface SelectionSlice {
     baseMission: SelectedMissionEntry | null;
@@ -20,42 +13,25 @@ export interface SelectionSlice {
     selectionInitialized: boolean;
     selectionUrlWarnings: string[];
 
-    // アクション
-    /**
-     * SessionStorage から選択状態を復元し、`selectionInitialized` を `true` にする。
-     * `validMissionIds` に含まれない ID の除外・重複排除・上限件数での切り詰めが発生した場合は、補正後の状態で再保存する。
-     */
     initSelection: (validMissionIds: Set<string>) => void;
     /**
-     * 選択状態を指定値で一括置換し、`selectionInitialized` を `true` にする。
-     * 呼び出し元で検証済みの値を渡す前提。戻り値は SessionStorage への保存成否を表す。
+     * メモリ上の選択状態を `validMissionIds`・重複排除・上限件数に従って正規化する（ストレージ再読み込みは行わない）。
+     * 変更が生じた場合のみストア更新と `sessionStorage` への保存を行う。
      */
+    reconcileSelection: (validMissionIds: Set<string>) => void;
     replaceSelection: (
         baseMission: SelectedMissionEntry | null,
         auxiliaryMissions: SelectedMissionEntry[],
     ) => boolean;
     setSelectionUrlWarnings: (warnings: string[]) => void;
-    /**
-     * 指定任務をベース任務に設定する（補助任務に含まれていた場合はベースへ昇格する）。
-     * 既存のベース任務がある場合、合計選択数が `LIMITS.SELECTED_MISSIONS_MAX` 未満のときに限り補助任務へ戻す。
-     */
     selectBaseMission: (missionId: string) => void;
-    /** ベース任務を解除し、補助任務へ戻す（選択自体からは除外しない）。 */
     deselectBaseMission: () => void;
-    /**
-     * 指定任務を補助任務に追加する。
-     * 合計選択数が `LIMITS.SELECTED_MISSIONS_MAX` に達している場合、または既に選択済み（ベース / 補助）の場合は何もしない。
-     */
     selectAuxiliaryMission: (missionId: string) => void;
     deselectAuxiliaryMission: (missionId: string) => void;
-    /** 指定任務を選択から完全に除外する（ベース任務であっても補助任務へ戻さずに外す）。 */
     deselectMission: (missionId: string) => void;
-    /** 選択済み（ベース / 補助）なら完全に除外し、未選択なら補助任務として追加する。 */
     toggleMission: (missionId: string) => void;
     clearSelection: () => void;
 }
-
-// --- ヘルパー ---
 
 function persistSelection(
     base: SelectedMissionEntry | null,
@@ -74,7 +50,41 @@ function totalSelected(
     return (base ? 1 : 0) + aux.length;
 }
 
-// --- Slice 生成 ---
+function normalizeSelection(
+    baseMission: SelectedMissionEntry | null,
+    auxiliaryMissions: SelectedMissionEntry[],
+    validMissionIds: Set<string>,
+): {
+    base: SelectedMissionEntry | null;
+    aux: SelectedMissionEntry[];
+    changed: boolean;
+} {
+    const base =
+        baseMission && validMissionIds.has(baseMission.missionId)
+            ? baseMission
+            : null;
+    const seen = new Set<string>();
+    if (base) seen.add(base.missionId);
+    const maxAux = base
+        ? LIMITS.SELECTED_MISSIONS_MAX - 1
+        : LIMITS.SELECTED_MISSIONS_MAX;
+    const aux: SelectedMissionEntry[] = [];
+    for (const entry of auxiliaryMissions) {
+        if (!validMissionIds.has(entry.missionId)) continue;
+        if (seen.has(entry.missionId)) continue;
+        if (aux.length >= maxAux) break;
+        seen.add(entry.missionId);
+        aux.push(entry);
+    }
+
+    const auxChanged =
+        aux.length !== auxiliaryMissions.length ||
+        aux.some(
+            (entry, idx) =>
+                entry.missionId !== auxiliaryMissions[idx]?.missionId,
+        );
+    return { base, aux, changed: base !== baseMission || auxChanged };
+}
 
 export const createSelectionSlice: StateCreator<
     AppState,
@@ -87,7 +97,7 @@ export const createSelectionSlice: StateCreator<
         aux: SelectedMissionEntry[],
     ): boolean => {
         const ok = persistSelection(base, aux);
-        get().recordStorageWriteResult(ok);
+        get().recordStorageWriteResult(STORAGE_KEYS.SELECTED_MISSIONS, ok);
         return ok;
     };
 
@@ -100,39 +110,17 @@ export const createSelectionSlice: StateCreator<
         initSelection: (validMissionIds) => {
             const saved = loadSelectedMissions();
             if (saved) {
-                const base =
-                    saved.baseMission &&
-                    validMissionIds.has(saved.baseMission.missionId)
-                        ? saved.baseMission
-                        : null;
-                const seen = new Set<string>();
-                if (base) seen.add(base.missionId);
-                const maxAux = base
-                    ? LIMITS.SELECTED_MISSIONS_MAX - 1
-                    : LIMITS.SELECTED_MISSIONS_MAX;
-                const aux: SelectedMissionEntry[] = [];
-                for (const entry of saved.auxiliaryMissions) {
-                    if (!validMissionIds.has(entry.missionId)) continue;
-                    if (seen.has(entry.missionId)) continue;
-                    if (aux.length >= maxAux) break;
-                    seen.add(entry.missionId);
-                    aux.push(entry);
-                }
-
+                const { base, aux, changed } = normalizeSelection(
+                    saved.baseMission,
+                    saved.auxiliaryMissions,
+                    validMissionIds,
+                );
                 set({
                     baseMission: base,
                     auxiliaryMissions: aux,
                     selectionInitialized: true,
                 });
-
-                const auxChanged =
-                    aux.length !== saved.auxiliaryMissions.length ||
-                    aux.some(
-                        (entry, idx) =>
-                            entry.missionId !==
-                            saved.auxiliaryMissions[idx]?.missionId,
-                    );
-                if (base !== saved.baseMission || auxChanged) {
+                if (changed) {
                     saveAndReport(base, aux);
                 }
             } else {
@@ -140,10 +128,18 @@ export const createSelectionSlice: StateCreator<
             }
         },
 
-        /**
-         * 選択状態を指定値で一括置換し、`selectionInitialized` を `true` にする。
-         * 呼び出し元で検証済みの値を渡す前提。戻り値は SessionStorage への保存成否を表す。
-         */
+        reconcileSelection: (validMissionIds) => {
+            const { baseMission, auxiliaryMissions } = get();
+            const { base, aux, changed } = normalizeSelection(
+                baseMission,
+                auxiliaryMissions,
+                validMissionIds,
+            );
+            if (!changed) return;
+            set({ baseMission: base, auxiliaryMissions: aux });
+            saveAndReport(base, aux);
+        },
+
         replaceSelection: (baseMission, auxiliaryMissions) => {
             set({
                 baseMission,
