@@ -1,13 +1,18 @@
 import type { StateCreator } from 'zustand';
-import type { AppState } from './index';
+import { selectAllMissions, type AppState } from './index';
 import {
     ID_PREFIX,
     STORAGE_KEYS,
+    type Period,
     type PersistedCategory,
     type PersistedEquipment,
     type PersistedMission,
     type MissionFormValues,
 } from '../schema';
+import {
+    resetClearedMissionIdsByPeriod,
+    toggleClearedMissionId,
+} from '../domain';
 import {
     loadUserCategories,
     saveUserCategories,
@@ -15,6 +20,8 @@ import {
     saveUserEquipments,
     loadUserMissions,
     saveUserMissions,
+    loadClearedMissions,
+    saveClearedMissions,
     type LoadArrayOptions,
 } from './storage';
 
@@ -26,6 +33,7 @@ export interface DataSlice {
     userCategories: PersistedCategory[];
     userEquipments: PersistedEquipment[];
     userMissions: PersistedMission[];
+    clearedMissionIds: string[];
     loadWarnings: string[];
     failedStorageKeys: string[];
     dataWarnings: string[];
@@ -38,7 +46,13 @@ export interface DataSlice {
     swapUserEquipmentOrder: (id1: string, id2: string) => void;
 
     saveMission: (formData: MissionFormValues, editingId?: string) => void;
+    /** ユーザー任務を削除し、選択状態とクリア済み状態からも除去する。クリア済み状態に変化があった場合のみ `CLEARED_MISSIONS` キーへ保存する。 */
     deleteUserMission: (id: string) => void;
+
+    /** 任務のクリア済み状態を反転する。クリア済みへ切り替えた場合は選択状態からも解除する。 */
+    toggleMissionCleared: (missionId: string) => void;
+    /** `selectAllMissions` に含まれる指定周期の任務についてクリア済み状態を解除する。変化がない場合はストア更新と保存を行わない。 */
+    resetClearedByPeriod: (period: Period) => void;
 
     /**
      * 指定カテゴリとそれに属する装備を削除する。
@@ -51,6 +65,7 @@ export interface DataSlice {
      * 既存の `failedStorageKeys` は保持したまま `dataWarnings` を再構築する。
      */
     initData: (options?: LoadArrayOptions) => void;
+    /** 選択状態を解除し、ユーザーデータ 4 種（カテゴリ・装備・任務・クリア済み）と `loadWarnings`、およびこれら 4 キーの `failedStorageKeys` を初期化したうえで空データを上書き保存する。 */
     resetAllUserData: () => void;
     /**
      * ストレージキー単位で書き込み成否を記録し、`dataWarnings` を更新する。
@@ -117,6 +132,7 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
         userCategories: [],
         userEquipments: [],
         userMissions: [],
+        clearedMissionIds: [],
         loadWarnings: [],
         failedStorageKeys: [],
         dataWarnings: [],
@@ -127,17 +143,20 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
             const catResult = loadUserCategories(options);
             const eqResult = loadUserEquipments(options);
             const msResult = loadUserMissions(options);
+            const clearedResult = loadClearedMissions(options);
 
             const nextLoadWarnings = [
                 ...catResult.warnings,
                 ...eqResult.warnings,
                 ...msResult.warnings,
+                ...clearedResult.warnings,
             ];
 
             set({
                 userCategories: catResult.data,
                 userEquipments: eqResult.data,
                 userMissions: msResult.data,
+                clearedMissionIds: clearedResult.data,
                 loadWarnings: nextLoadWarnings,
                 dataWarnings: buildDataWarnings(
                     nextLoadWarnings,
@@ -255,13 +274,56 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
         },
 
         deleteUserMission: (id) => {
-            const { userMissions } = get();
+            const { userMissions, clearedMissionIds } = get();
             get().deselectMission(id);
             const updated = userMissions.filter((m) => m.id !== id);
             set({ userMissions: updated });
             recordStorageWriteResult(
                 STORAGE_KEYS.USER_MISSIONS,
                 saveUserMissions(updated),
+            );
+            if (clearedMissionIds.includes(id)) {
+                const updatedCleared = clearedMissionIds.filter(
+                    (missionId) => missionId !== id,
+                );
+                set({ clearedMissionIds: updatedCleared });
+                recordStorageWriteResult(
+                    STORAGE_KEYS.CLEARED_MISSIONS,
+                    saveClearedMissions(updatedCleared),
+                );
+            }
+        },
+
+        toggleMissionCleared: (missionId) => {
+            const { clearedMissionIds } = get();
+            const updated = toggleClearedMissionId(
+                clearedMissionIds,
+                missionId,
+            );
+            const becameCleared = updated.length > clearedMissionIds.length;
+            if (becameCleared) {
+                get().deselectMission(missionId);
+            }
+            set({ clearedMissionIds: updated });
+            recordStorageWriteResult(
+                STORAGE_KEYS.CLEARED_MISSIONS,
+                saveClearedMissions(updated),
+            );
+        },
+
+        resetClearedByPeriod: (period) => {
+            const { clearedMissionIds } = get();
+            const allMissions = selectAllMissions(get());
+            const updated = resetClearedMissionIdsByPeriod(
+                clearedMissionIds,
+                allMissions,
+                period,
+            );
+            if (updated.length === clearedMissionIds.length) return;
+            set({ clearedMissionIds: updated });
+            recordStorageWriteResult(
+                STORAGE_KEYS.CLEARED_MISSIONS,
+                saveClearedMissions(updated),
             );
         },
 
@@ -295,12 +357,14 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
                 (k) =>
                     k !== STORAGE_KEYS.USER_CATEGORIES &&
                     k !== STORAGE_KEYS.USER_EQUIPMENTS &&
-                    k !== STORAGE_KEYS.USER_MISSIONS,
+                    k !== STORAGE_KEYS.USER_MISSIONS &&
+                    k !== STORAGE_KEYS.CLEARED_MISSIONS,
             );
             set({
                 userCategories: [],
                 userEquipments: [],
                 userMissions: [],
+                clearedMissionIds: [],
                 loadWarnings: [],
                 failedStorageKeys: nextFailed,
                 dataWarnings: buildDataWarnings([], nextFailed),
@@ -316,6 +380,10 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
             recordStorageWriteResult(
                 STORAGE_KEYS.USER_MISSIONS,
                 saveUserMissions([]),
+            );
+            recordStorageWriteResult(
+                STORAGE_KEYS.CLEARED_MISSIONS,
+                saveClearedMissions([]),
             );
         },
     };

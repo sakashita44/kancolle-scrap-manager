@@ -1,19 +1,24 @@
-import { Trash2, Target, Edit2 } from 'lucide-react';
+import { Trash2, Target, Edit2, CheckCircle2, Circle } from 'lucide-react';
 import { SOURCE, type Mission } from '../schema';
-import {
-    useStore,
-    selectCategoryMap,
-    selectEquipmentMap,
-    selectRequirementCategoryGroupMap,
-} from '../store';
+import type { MissionCompatibility } from '../domain';
+import { useStore, selectRequirementLookup } from '../store';
 import { formatRequirementWithCount, cn } from '../utils';
 
+/**
+ * 任務カードの props。
+ * - `isDisabled` は選択チェックボックスのみを無効化し、クリア済み・編集・削除操作は無効化しない。
+ * - 編集・削除ボタンは `mission.source === SOURCE.USER` の場合のみ表示する。
+ * - `compatibility` があるとき、`additionalScrapCount <= 0 && savedScrapCount > 0` を追加廃棄なしの節約表示として扱う。
+ */
 interface MissionCardProps {
     mission: Mission;
     isSelected: boolean;
     isBaseMission?: boolean;
+    isCleared?: boolean;
     isDisabled?: boolean;
+    compatibility?: MissionCompatibility;
     onToggle: (missionId: string) => void;
+    onToggleCleared: (missionId: string) => void;
     onDelete: (missionId: string) => void;
     onEdit: (mission: Mission) => void;
 }
@@ -22,41 +27,57 @@ export default function MissionCard({
     mission,
     isSelected,
     isBaseMission = false,
+    isCleared = false,
     isDisabled = false,
+    compatibility,
     onToggle,
+    onToggleCleared,
     onDelete,
     onEdit,
 }: MissionCardProps) {
-    const categoryMap = useStore(selectCategoryMap);
-    const equipmentMap = useStore(selectEquipmentMap);
-    const requirementCategoryGroupMap = useStore(
-        selectRequirementCategoryGroupMap,
-    );
+    const requirementLookup = useStore(selectRequirementLookup);
     const isUserDefined = mission.source === SOURCE.USER;
+    const checkboxId = `mission-select-${mission.id}`;
+
+    const isFreeRide =
+        compatibility !== undefined &&
+        compatibility.additionalScrapCount <= 0 &&
+        compatibility.savedScrapCount > 0;
+    const hasSavings =
+        compatibility !== undefined && compatibility.savedScrapCount > 0;
 
     return (
-        <label
+        <div
             className={cn(
-                'block bg-white rounded-lg border shadow-sm transition-colors group relative',
-                isDisabled &&
-                    'border-slate-200 bg-slate-50 opacity-60 cursor-not-allowed',
-                !isDisabled &&
-                    isBaseMission &&
-                    'border-amber-400 bg-amber-50 cursor-pointer',
+                'flex items-start gap-2 bg-white rounded-lg border shadow-sm transition-colors group relative pr-2',
+                isDisabled && 'border-slate-200 bg-slate-50 opacity-60',
+                !isDisabled && isBaseMission && 'border-amber-400 bg-amber-50',
                 !isDisabled &&
                     !isBaseMission &&
                     isSelected &&
-                    'border-blue-400 bg-blue-50 cursor-pointer',
+                    'border-blue-400 bg-blue-50',
                 !isDisabled &&
                     !isBaseMission &&
                     !isSelected &&
-                    'border-slate-200 hover:border-blue-300 cursor-pointer',
+                    isCleared &&
+                    'border-slate-200 bg-slate-50 opacity-75',
+                !isDisabled &&
+                    !isBaseMission &&
+                    !isSelected &&
+                    !isCleared &&
+                    'border-slate-200 hover:border-blue-300',
             )}
         >
-            <div className="p-4 flex items-start gap-3">
+            <label
+                htmlFor={checkboxId}
+                className={cn(
+                    'flex-1 min-w-0 p-4 pr-2 flex items-start gap-3',
+                    isDisabled ? 'cursor-not-allowed' : 'cursor-pointer',
+                )}
+            >
                 <div className="flex items-center gap-2">
                     <input
-                        id={`mission-select-${mission.id}`}
+                        id={checkboxId}
                         type="checkbox"
                         className="mt-1 w-5 h-5 text-blue-600 rounded border-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
                         checked={isSelected}
@@ -64,13 +85,23 @@ export default function MissionCard({
                         onChange={() => onToggle(mission.id)}
                     />
                 </div>
-                <div className="flex-1">
+                <div className="flex-1 min-w-0">
                     <div className="flex justify-between items-start gap-2">
-                        <span className="font-bold text-slate-700">
+                        <span
+                            className={cn(
+                                'font-bold',
+                                isCleared ? 'text-slate-500' : 'text-slate-700',
+                            )}
+                        >
                             {isBaseMission && (
                                 <span className="inline-flex items-center gap-0.5 align-middle mr-1.5 text-[10px] font-bold text-white bg-amber-500 px-1.5 py-0.5 rounded">
                                     <Target className="w-3 h-3" />
                                     ベース
+                                </span>
+                            )}
+                            {isCleared && (
+                                <span className="inline-flex items-center align-middle mr-1.5 text-[10px] font-bold text-slate-600 bg-slate-200 px-1.5 py-0.5 rounded">
+                                    クリア済
                                 </span>
                             )}
                             {mission.name}
@@ -79,7 +110,25 @@ export default function MissionCard({
                             {mission.period}
                         </span>
                     </div>
-                    <div className="text-sm text-slate-500 mt-1 flex flex-wrap gap-2">
+                    <div className="text-sm text-slate-500 mt-1 flex flex-wrap gap-2 items-center">
+                        {compatibility && (
+                            <span
+                                className={cn(
+                                    'px-2 py-0.5 rounded text-xs font-semibold border tabular-nums',
+                                    isFreeRide &&
+                                        'bg-emerald-50 text-emerald-700 border-emerald-300',
+                                    !isFreeRide &&
+                                        hasSavings &&
+                                        'bg-blue-50 text-blue-700 border-blue-200',
+                                    !hasSavings &&
+                                        'bg-slate-50 text-slate-500 border-slate-200',
+                                )}
+                            >
+                                追加 +{compatibility.additionalScrapCount}
+                                {hasSavings &&
+                                    `（節約 ${compatibility.savedScrapCount}）`}
+                            </span>
+                        )}
                         {mission.reqs.map((req, i) => (
                             <span
                                 key={i}
@@ -87,39 +136,60 @@ export default function MissionCard({
                             >
                                 {formatRequirementWithCount(
                                     req,
-                                    categoryMap,
-                                    equipmentMap,
-                                    requirementCategoryGroupMap,
+                                    requirementLookup,
                                 )}
                             </span>
                         ))}
                     </div>
                 </div>
+            </label>
+            <div className="pt-3.5 flex items-center gap-1 flex-none">
+                <button
+                    type="button"
+                    onClick={() => onToggleCleared(mission.id)}
+                    aria-pressed={isCleared}
+                    aria-label={
+                        isCleared
+                            ? `「${mission.name}」のクリア済みを解除`
+                            : `「${mission.name}」をクリア済みにする`
+                    }
+                    title={isCleared ? 'クリア済みを解除' : 'クリア済みにする'}
+                    className={cn(
+                        'p-1 rounded transition-colors',
+                        isCleared
+                            ? 'text-emerald-600 hover:text-emerald-700'
+                            : 'text-slate-300 hover:text-emerald-600',
+                    )}
+                >
+                    {isCleared ? (
+                        <CheckCircle2 className="w-4 h-4" />
+                    ) : (
+                        <Circle className="w-4 h-4" />
+                    )}
+                </button>
                 {isUserDefined && (
-                    <div className="flex gap-1">
+                    <>
                         <button
-                            onClick={(e) => {
-                                e.preventDefault();
-                                onEdit(mission);
-                            }}
+                            type="button"
+                            onClick={() => onEdit(mission)}
                             className="text-slate-300 hover:text-blue-500 p-1"
                             title="編集"
+                            aria-label={`「${mission.name}」を編集`}
                         >
                             <Edit2 className="w-4 h-4" />
                         </button>
                         <button
-                            onClick={(e) => {
-                                e.preventDefault();
-                                onDelete(mission.id);
-                            }}
+                            type="button"
+                            onClick={() => onDelete(mission.id)}
                             className="text-slate-300 hover:text-red-500 p-1"
                             title="削除"
+                            aria-label={`「${mission.name}」を削除`}
                         >
                             <Trash2 className="w-4 h-4" />
                         </button>
-                    </div>
+                    </>
                 )}
             </div>
-        </label>
+        </div>
     );
 }

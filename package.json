@@ -14,8 +14,8 @@
         "prepare": "husky",
         "test": "vitest run",
         "test:watch": "vitest",
-        "lint": "eslint \"src/**/*.{ts,tsx}\" && markdownlint-cli2 \"**/*.md\" \"#node_modules\" \"#dist\" \"#**/.venv\"",
-        "format": "prettier --write \"**/*.{ts,tsx,json,md}\" && eslint --fix \"src/**/*.{ts,tsx}\" && markdownlint-cli2 --fix \"**/*.md\" \"#node_modules\" \"#dist\" \"#**/.venv\""
+        "lint": "eslint \"src/**/*.{ts,tsx}\" \"scripts/**/*.ts\" && markdownlint-cli2 \"**/*.md\" \"#node_modules\" \"#dist\" \"#**/.venv\"",
+        "format": "prettier --write \"**/*.{ts,tsx,json,md}\" && eslint --fix \"src/**/*.{ts,tsx}\" \"scripts/**/*.ts\" && markdownlint-cli2 --fix \"**/*.md\" \"#node_modules\" \"#dist\" \"#**/.venv\""
     },
     "dependencies": {
         "@hookform/resolvers": "^5.2.2",

@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { createDataSlice, type DataSlice } from './dataSlice';
 import { createSelectionSlice, type SelectionSlice } from './selectionSlice';
 import { createUISlice, type UISlice } from './uiSlice';
+import type { RequirementLookup } from '../domain';
 import {
     SOURCE,
     REQUIREMENT_KIND,
@@ -141,7 +142,7 @@ export const selectAllCategories = createSelector(
 );
 
 /** カテゴリIDからカテゴリを取得するMap */
-export const selectCategoryMap = createSelector(
+const selectCategoryMap = createSelector(
     [selectAllCategories],
     (all: Category[]): Map<string, Category> =>
         new Map(all.map((c) => [c.id, c])),
@@ -165,7 +166,7 @@ export const selectAllRequirementCategoryGroups = createSelector(
 );
 
 /** 要求カテゴリグループIDからグループを取得するMap */
-export const selectRequirementCategoryGroupMap = createSelector(
+const selectRequirementCategoryGroupMap = createSelector(
     [selectAllRequirementCategoryGroups],
     (all: RequirementCategoryGroup[]): Map<string, RequirementCategoryGroup> =>
         new Map(all.map((group) => [group.id, group])),
@@ -183,10 +184,32 @@ export const selectAllEquipments = createSelector(
     },
 );
 
-export const selectEquipmentMap = createSelector(
+const selectEquipmentMap = createSelector(
     [selectAllEquipments],
     (all: Equipment[]): Map<string, Equipment> =>
         new Map(all.map((e) => [e.id, e])),
+);
+
+/**
+ * 装備・カテゴリ・要求カテゴリグループの参照用 `Map` 群をメモ化して返す。
+ * `requirementCategoryGroups` には有効カテゴリを 1 件以上含むマスタグループのみが含まれる。
+ */
+export const selectRequirementLookup = createSelector(
+    [selectEquipmentMap, selectCategoryMap, selectRequirementCategoryGroupMap],
+    (
+        equipments: Map<string, Equipment>,
+        categories: Map<string, Category>,
+        requirementCategoryGroups: Map<string, RequirementCategoryGroup>,
+    ): RequirementLookup => ({
+        equipments,
+        categories,
+        requirementCategoryGroups,
+    }),
+);
+
+export const selectClearedMissionIdSet = createSelector(
+    [(state: AppState) => state.clearedMissionIds],
+    (ids: string[]): Set<string> => new Set(ids),
 );
 
 /** 全任務（マスタ + ユーザー）。実行時に `source` を付与し、`master → user`、`order` 昇順で返す。 */
@@ -294,4 +317,5 @@ export type {
     ModalType,
     ConfirmDialog,
     ConfirmDialogType,
+    MissionSortMode,
 } from './uiSlice';

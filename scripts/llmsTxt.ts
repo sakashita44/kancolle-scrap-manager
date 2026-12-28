@@ -10,7 +10,7 @@ import {
     type PersistedRequirementCategoryGroup,
     type Period,
     type Requirement,
-} from '../schema';
+} from '../src/schema';
 
 export interface AiContextInput {
     siteUrl: string;
@@ -58,11 +58,8 @@ function formatRequirement(
 }
 
 /**
- * 公式マスタデータから AI 向けのコンテキスト文書（`llms.txt` 形式の Markdown）を生成する。
- *
- * - `siteUrl` 末尾に `/` がない場合は補完する
- * - 複合カテゴリと各周期内の任務は `order` 昇順、周期は `PERIOD_ORDER` 順に出力し、該当任務のない周期見出しは省略する
- * - 参照先の装備・カテゴリ・複合カテゴリが見つからない場合は ID をそのまま出力する
+ * マスタデータから AI 参照向け `llms.txt`（Markdown 形式・末尾単一改行）を生成する。
+ * 複合カテゴリは `order` 昇順、公式任務は `PERIOD_ORDER` 順かつ各周期内 `order` 昇順で出力し、該当任務が 0 件の周期見出しは省略する。参照先が見つからない要求 ID は ID 文字列をそのまま出力する。
  */
 export function buildLlmsTxt(input: AiContextInput): string {
     const siteUrl = normalizeSiteUrl(input.siteUrl);
@@ -82,16 +79,16 @@ export function buildLlmsTxt(input: AiContextInput): string {
     lines.push('');
     lines.push(`- 公開URL: ${siteUrl}`);
     lines.push(
-        `- リポジトリ: ${APP_META.REPOSITORY_URL} （詳細な計算仕様: \`docs/calculation_logic.md\` / \`src/domain/scrapCalculation.ts\`）`,
+        `- リポジトリ: ${APP_META.REPOSITORY_URL} （計算仕様: \`docs/calculation_logic.md\`）`,
     );
     lines.push(`- マスタ最終更新日: ${input.updatedAt}`);
     lines.push(`- 収録公式任務数: ${input.missions.length}件`);
     lines.push('');
 
-    lines.push('## URLによる任務選択の指定方法');
+    lines.push('## URLクエリ仕様');
     lines.push('');
     lines.push(
-        `クエリパラメータで任務を指定して開くと、ブラウザ側で正確な廃棄リストと過不足が自動計算されます（最大${LIMITS.SELECTED_MISSIONS_MAX}件、重複不可）。`,
+        `クエリパラメータで任務を指定すると選択状態が復元され、最大${LIMITS.SELECTED_MISSIONS_MAX}件（重複不可）まで計算対象となる。`,
     );
     lines.push('');
     lines.push(
@@ -103,27 +100,19 @@ export function buildLlmsTxt(input: AiContextInput): string {
     lines.push(
         `- \`${SELECTION_QUERY_PARAMS.AUX}\`（任意・カンマ区切り）: 並列遂行する補助任務IDの一覧`,
     );
-    lines.push('- 組み合わせ例（対空機銃×6の廃棄で両方を同時達成）:');
-    lines.push(`  ${siteUrl}?base=m_ms_fw2&aux=m_ms_fd8`);
+    lines.push(`- 例: ${siteUrl}?base=m_ms_fw2&aux=m_ms_fd8`);
     lines.push('');
 
-    lines.push('## 廃棄計算ルール（組み合わせ検討の指針）');
+    lines.push('## データ範囲');
     lines.push('');
     lines.push(
-        '1. **MAX集計**: 複数の任務が同じ対象を要求する場合、合計ではなく最大値のみ廃棄すれば同時に満たせる。',
+        '- 本データに収録しているのは廃棄条件のみ。廃棄以外の達成条件、任務の前提・後続関係、同時受注可否、期間限定任務の開催状況は含まない。',
     );
     lines.push(
-        '2. **3階層包含（一方向）**: 個別装備要求は所属カテゴリの要求数を充足し、個別装備とカテゴリ要求は複合カテゴリの要求数を充足する（逆は不可）。同一カテゴリ内の異なる個別装備同士は重複せず合算される。',
-    );
-    lines.push(
-        '3. **ベース任務比較**: `base` を指定すると、補助任務の廃棄だけでベース任務の要求をどれだけ満たせるかの過不足を確認できる。',
-    );
-    lines.push(
-        '4. **未着手前提**: 計算は各任務の未着手状態（満額）を前提としており、途中進捗（50%/80%達成など）は反映されない。',
+        '- 同名の任務が存在するため、任務の特定には下記一覧の任務IDを用いる。',
     );
     lines.push('');
-
-    lines.push('## 複合カテゴリ定義');
+    lines.push('### 複合カテゴリ定義');
     lines.push('');
     for (const group of [...input.requirementCategoryGroups].sort(
         (a, b) => a.order - b.order,
@@ -133,22 +122,6 @@ export function buildLlmsTxt(input: AiContextInput): string {
             .join(' / ');
         lines.push(`- ${group.name} (${group.id}): ${memberNames}`);
     }
-    lines.push('');
-
-    lines.push('## AIによる回答時の注意事項');
-    lines.push('');
-    lines.push(
-        '- 任務を指定するときは必ず下記一覧に記載された正確な任務IDを使用すること。存在しないIDを創作しないこと。',
-    );
-    lines.push(
-        '- 同名の任務が複数存在する（例: 「機種転換」「「特注家具」の調達」など）。要求装備まで同一で一意に特定できない場合は推測で確定せず、候補IDを示して利用者へ確認すること。',
-    );
-    lines.push(
-        '- 本データは廃棄条件のみを収録している。廃棄以外の達成条件（旗艦・改修装備・準備資材・装備消費など）や、任務の前提関係・後続任務の出現条件・同時受注可否・単発任務の達成状況・期間限定任務の開催有無は含まれないため、必要に応じて艦これ Wiki やゲーム内で確認するよう案内すること。',
-    );
-    lines.push(
-        '- 組み合わせ候補には必ず上記のURL書式で選択済みリンクを提示し、最終的な廃棄リストの確認はアプリ上で行うよう案内すること。',
-    );
     lines.push('');
 
     lines.push('## 公式任務一覧');

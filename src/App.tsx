@@ -2,21 +2,25 @@ import { useMemo, useCallback } from 'react';
 import {
     useStore,
     selectAllMissions,
-    selectCategoryMap,
-    selectEquipmentMap,
+    selectAllSelectedIds,
+    selectClearedMissionIdSet,
     selectMissionMap,
-    selectRequirementCategoryGroupMap,
+    selectRequirementLookup,
 } from './store';
 import {
     calculateScrapOverview,
     buildSelectionUrl,
+    evaluateMissionCompatibility,
     matchesCategoryFilter,
+    sortMissionsByCompatibility,
 } from './domain';
 import {
     FILTER_ALL,
     NOTICE_TYPE_VALUES,
+    PERIOD_ORDER,
     type Mission,
     type MissionFormValues,
+    type Period,
 } from './schema';
 import {
     useAppInitialization,
@@ -24,9 +28,9 @@ import {
     useStorageWatcher,
     useToast,
 } from './hooks';
-import { buildScrapResultJson, getAppBaseUrl } from './utils';
+import { getAppBaseUrl } from './browser';
+import { buildScrapResultJson } from './utils';
 import appNotices from './data/notices.json';
-import masterDataMetadata from './data/masterDataMetadata.json';
 import {
     Header,
     ScrapListPanel,
@@ -55,6 +59,7 @@ export default function App() {
         requestDeleteEquipment,
         requestDeleteCategory,
         requestDeleteMission,
+        requestResetClearedByPeriod,
         requestDataReset,
         executeConfirmedAction,
     } = useConfirmActions();
@@ -62,12 +67,10 @@ export default function App() {
     const dataWarnings = useStore((s) => s.dataWarnings);
     const selectionUrlWarnings = useStore((s) => s.selectionUrlWarnings);
     const allMissions = useStore(selectAllMissions);
-    const categoryMap = useStore(selectCategoryMap);
-    const equipmentMap = useStore(selectEquipmentMap);
+    const requirementLookup = useStore(selectRequirementLookup);
     const missionMap = useStore(selectMissionMap);
-    const requirementCategoryGroupMap = useStore(
-        selectRequirementCategoryGroupMap,
-    );
+    const selectedIds = useStore(selectAllSelectedIds);
+    const clearedMissionIdSet = useStore(selectClearedMissionIdSet);
 
     const baseMission = useStore((s) => s.baseMission);
     const auxiliaryMissions = useStore((s) => s.auxiliaryMissions);
@@ -78,6 +81,8 @@ export default function App() {
     const filterPeriods = useStore((s) => s.filterPeriods);
     const filterCategories = useStore((s) => s.filterCategories);
     const filterText = useStore((s) => s.filterText);
+    const hideCleared = useStore((s) => s.hideCleared);
+    const sortMode = useStore((s) => s.sortMode);
 
     const openEquipmentModal = useStore((s) => s.openEquipmentModal);
     const openMissionModal = useStore((s) => s.openMissionModal);
@@ -87,29 +92,57 @@ export default function App() {
     const setFilterText = useStore((s) => s.setFilterText);
     const setFilterPeriods = useStore((s) => s.setFilterPeriods);
     const setFilterCategories = useStore((s) => s.setFilterCategories);
+    const setHideCleared = useStore((s) => s.setHideCleared);
+    const setSortMode = useStore((s) => s.setSortMode);
     const saveMission = useStore((s) => s.saveMission);
+    const toggleMissionCleared = useStore((s) => s.toggleMissionCleared);
 
     const selectedMissions = useMemo(
         () => ({ baseMission, auxiliaryMissions }),
         [baseMission, auxiliaryMissions],
     );
 
+    const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+
     const overview = useMemo(
         () =>
             calculateScrapOverview(
                 selectedMissions,
                 allMissions,
-                equipmentMap,
-                categoryMap,
-                requirementCategoryGroupMap,
+                requirementLookup,
             ),
-        [
-            selectedMissions,
-            allMissions,
-            equipmentMap,
-            categoryMap,
-            requirementCategoryGroupMap,
-        ],
+        [selectedMissions, allMissions, requirementLookup],
+    );
+
+    const compatibilityMap = useMemo(
+        () =>
+            evaluateMissionCompatibility(
+                selectedMissions,
+                allMissions,
+                allMissions,
+                requirementLookup,
+                clearedMissionIdSet,
+            ),
+        [selectedMissions, allMissions, requirementLookup, clearedMissionIdSet],
+    );
+
+    const clearedCountByPeriod = useMemo(() => {
+        const counts = new Map<Period, number>();
+        for (const mission of allMissions) {
+            if (!clearedMissionIdSet.has(mission.id)) continue;
+            counts.set(mission.period, (counts.get(mission.period) ?? 0) + 1);
+        }
+        return PERIOD_ORDER.filter(
+            (period) => (counts.get(period) ?? 0) > 0,
+        ).map((period) => ({
+            period,
+            count: counts.get(period)!,
+        }));
+    }, [allMissions, clearedMissionIdSet]);
+
+    const clearedCount = useMemo(
+        () => clearedCountByPeriod.reduce((sum, entry) => sum + entry.count, 0),
+        [clearedCountByPeriod],
     );
 
     const calcWarningMessages = useMemo(
@@ -143,15 +176,10 @@ export default function App() {
 
     const handleCopyResultJson = useCallback(() => {
         const json = buildScrapResultJson({
-            appVersion: __APP_VERSION__,
-            masterDataUpdatedAt: masterDataMetadata.updatedAt,
             selectionUrl: getSelectionUrl(),
             baseMission,
             auxiliaryMissions,
             missionMap,
-            equipmentMap,
-            categoryMap,
-            requirementCategoryGroupMap,
             scrapList: overview.scrapList,
             comparison: overview.comparison,
             warnings: overview.warnings,
@@ -162,9 +190,6 @@ export default function App() {
         baseMission,
         auxiliaryMissions,
         missionMap,
-        equipmentMap,
-        categoryMap,
-        requirementCategoryGroupMap,
         overview,
         copyToClipboard,
     ]);
@@ -175,7 +200,8 @@ export default function App() {
     );
 
     const filteredMissions = useMemo(() => {
-        return allMissions.filter((m) => {
+        const filtered = allMissions.filter((m) => {
+            if (hideCleared && clearedMissionIdSet.has(m.id)) return false;
             if (filterText && !m.name.includes(filterText)) return false;
             if (filterPeriods.size > 0 && !filterPeriods.has(m.period))
                 return false;
@@ -184,21 +210,33 @@ export default function App() {
                     !matchesCategoryFilter(
                         m.reqs,
                         filterCategories,
-                        equipmentMap,
-                        requirementCategoryGroupMap,
+                        requirementLookup,
                     )
                 )
                     return false;
             }
             return true;
         });
+
+        if (sortMode === 'compatibility') {
+            return sortMissionsByCompatibility(
+                filtered,
+                compatibilityMap,
+                selectedIdSet,
+            );
+        }
+        return filtered;
     }, [
         allMissions,
+        hideCleared,
+        clearedMissionIdSet,
         filterText,
         filterPeriods,
         filterCategories,
-        equipmentMap,
-        requirementCategoryGroupMap,
+        requirementLookup,
+        sortMode,
+        compatibilityMap,
+        selectedIdSet,
     ]);
 
     const handleFilterPeriodChange = useCallback(
@@ -300,9 +338,17 @@ export default function App() {
                         filterText={filterText}
                         filterCategory={currentFilterCategory}
                         filterPeriod={currentFilterPeriod}
+                        hideCleared={hideCleared}
+                        sortMode={sortMode}
+                        hasSelectedMissions={selectedIds.length > 0}
+                        clearedCount={clearedCount}
+                        clearedCountByPeriod={clearedCountByPeriod}
                         onFilterTextChange={setFilterText}
                         onFilterCategoryChange={handleFilterCategoryChange}
                         onFilterPeriodChange={handleFilterPeriodChange}
+                        onHideClearedChange={setHideCleared}
+                        onSortModeChange={setSortMode}
+                        onResetClearedByPeriod={requestResetClearedByPeriod}
                         onEquipmentClick={openEquipmentModal}
                         onMissionClick={() => openMissionModal()}
                     />
@@ -310,6 +356,8 @@ export default function App() {
                     <div className="mt-4">
                         <MissionList
                             missions={filteredMissions}
+                            compatibilityMap={compatibilityMap}
+                            onToggleCleared={toggleMissionCleared}
                             onDelete={requestDeleteMission}
                             onEdit={handleEditMission}
                         />

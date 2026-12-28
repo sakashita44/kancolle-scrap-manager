@@ -1,15 +1,8 @@
 import { useEffect } from 'react';
 import { parseSelectionParams } from '../domain';
 import { SELECTION_QUERY_PARAMS } from '../schema';
+import { clearSelectionQueryParams } from '../browser';
 import { useStore, selectAllMissions } from '../store';
-
-function clearSelectionQueryParams(): void {
-    const url = new URL(window.location.href);
-    url.searchParams.delete(SELECTION_QUERY_PARAMS.BASE);
-    url.searchParams.delete(SELECTION_QUERY_PARAMS.AUX);
-    const cleanUrl = `${url.pathname}${url.search}${url.hash}`;
-    window.history.replaceState(null, '', cleanUrl);
-}
 
 /**
  * アプリ起動時の初期化（ユーザーデータ読み込み、選択状態・フィルタ復元、URL クエリ取り込み、About 初回表示判定）を行う。
@@ -49,12 +42,18 @@ export function useAppInitialization(): void {
                     );
                     resetFilters();
                     if (saved) {
-                        clearSelectionQueryParams();
+                        clearSelectionQueryParams(
+                            SELECTION_QUERY_PARAMS.BASE,
+                            SELECTION_QUERY_PARAMS.AUX,
+                        );
                     }
                 } else {
                     initSelection(missionIds);
                     initFilters();
-                    clearSelectionQueryParams();
+                    clearSelectionQueryParams(
+                        SELECTION_QUERY_PARAMS.BASE,
+                        SELECTION_QUERY_PARAMS.AUX,
+                    );
                 }
             } else {
                 initSelection(missionIds);

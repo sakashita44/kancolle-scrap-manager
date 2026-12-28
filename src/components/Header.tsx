@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { APP_META } from '../schema';
 import { useToggle } from '../hooks';
-import { getAppBaseUrl } from '../utils';
+import { getAppBaseUrl } from '../browser';
 
 interface HeaderProps {
     onAboutOpen: () => void;

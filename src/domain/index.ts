@@ -1,20 +1,34 @@
 export {
     calculateScrapList,
+    type RequirementLookup,
+    type CalcWarning,
+    type ScrapListItem,
+} from './scrapCalculation';
+
+export {
     calculateScrapComparison,
     calculateScrapOverview,
     classifyComparisonStatus,
-    type CalcWarning,
-    type ScrapListItem,
     type ComparisonItem,
     type ComparisonDisplayStatus,
-} from './scrapCalculation';
+} from './scrapComparison';
 
 export {
     analyzeCategoryDeletionImpact,
     type CategoryDeletionImpact,
 } from './categoryOperations';
 
-export { matchesCategoryFilter } from './missionFilter';
+export {
+    matchesCategoryFilter,
+    toggleClearedMissionId,
+    resetClearedMissionIdsByPeriod,
+} from './missionFilter';
+
+export {
+    evaluateMissionCompatibility,
+    sortMissionsByCompatibility,
+    type MissionCompatibility,
+} from './missionCompatibility';
 
 export {
     parseSelectionParams,
