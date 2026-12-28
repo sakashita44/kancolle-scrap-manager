@@ -64,6 +64,14 @@ export default function Header({
         );
     };
 
+    const handleLlmsTxtClick = () => {
+        const llmsTxtUrl = new URL(
+            'llms.txt',
+            new URL(import.meta.env.BASE_URL, window.location.origin),
+        ).toString();
+        window.open(llmsTxtUrl, '_blank', 'noopener,noreferrer');
+    };
+
     return (
         <header className="bg-slate-800 text-white shadow-md p-4">
             <div className="max-w-3xl mx-auto flex justify-between items-center">
@@ -130,6 +138,15 @@ export default function Header({
                             </div>
                             <div className="border-t border-slate-200" />
                             <div className="py-1">
+                                <button
+                                    onClick={() =>
+                                        handleMenuItemClick(handleLlmsTxtClick)
+                                    }
+                                    className="w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                                >
+                                    <ExternalLink className="w-4 h-4" />
+                                    AI向けデータ (llms.txt)
+                                </button>
                                 <button
                                     onClick={() =>
                                         handleMenuItemClick(handleGitHubClick)

@@ -11,3 +11,10 @@ export {
     buildCategoryDeletionMessage,
     type CategoryDeletionImpact,
 } from './categoryOperations';
+
+export {
+    parseSelectionParams,
+    buildSelectionSearch,
+    buildSelectionUrl,
+    type ParsedSelectionParams,
+} from './selectionUrl';
