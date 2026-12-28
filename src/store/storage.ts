@@ -56,50 +56,68 @@ function loadArrayWithValidation<T>(
     arrayKey: string,
 ): { data: T[]; warnings: string[] } {
     const warnings: string[] = [];
+    let raw: string | null;
     try {
-        const raw = storage.getItem(key);
-        if (raw === null) return { data: [], warnings };
+        raw = storage.getItem(key);
+    } catch {
+        warnings.push(`${key}: 読み込みに失敗しました`);
+        return { data: [], warnings };
+    }
+    if (raw === null) return { data: [], warnings };
 
+    let valid: T[] = [];
+    try {
         const parsed = JSON.parse(raw);
 
         // まず wrapper の version だけチェック
         if (typeof parsed !== 'object' || parsed === null) {
             warnings.push(`${key}: データ形式が不正です`);
-            return { data: [], warnings };
-        }
-
-        const items = parsed[arrayKey];
-        if (!Array.isArray(items)) {
-            warnings.push(`${key}: ${arrayKey}が配列ではありません`);
-            return { data: [], warnings };
-        }
-
-        // 各要素を個別にバリデーション
-        const valid: T[] = [];
-        for (const item of items) {
-            const result = itemSchema.safeParse(item);
-            if (result.success) {
-                valid.push(result.data);
+        } else {
+            const items = parsed[arrayKey];
+            if (!Array.isArray(items)) {
+                warnings.push(`${key}: ${arrayKey}が配列ではありません`);
             } else {
-                const id =
-                    typeof item === 'object' && item !== null && 'id' in item
-                        ? (item as { id: string }).id
-                        : '不明';
-                warnings.push(
-                    `${key}: ID=${id} のデータが壊れているため除外しました`,
-                );
+                // 各要素を個別にバリデーション
+                valid = [];
+                for (const item of items) {
+                    const result = itemSchema.safeParse(item);
+                    if (result.success) {
+                        valid.push(result.data);
+                    } else {
+                        const id =
+                            typeof item === 'object' &&
+                            item !== null &&
+                            'id' in item
+                                ? (item as { id: string }).id
+                                : '不明';
+                        warnings.push(
+                            `${key}: ID=${id} のデータが壊れているため除外しました`,
+                        );
+                    }
+                }
             }
         }
-
-        return { data: valid, warnings };
     } catch {
         warnings.push(`${key}: 読み込みに失敗しました`);
-        return { data: [], warnings };
+        valid = [];
     }
+
+    if (warnings.length > 0) {
+        setItem(storage, key, {
+            version: SCHEMA_VERSION,
+            [arrayKey]: valid,
+        });
+    }
+
+    return { data: valid, warnings };
 }
 
 // --- カテゴリ ---
 
+/**
+ * LocalStorage からユーザー定義カテゴリを読み込む。
+ * 読み込み例外以外で警告が発生した場合（JSON 構文エラー・形式不正・不正要素）は、有効な要素のみ（解析不能時は空配列）で LocalStorage を上書き保存する。
+ */
 export function loadUserCategories(): {
     data: PersistedCategory[];
     warnings: string[];
@@ -112,6 +130,7 @@ export function loadUserCategories(): {
     );
 }
 
+/** ユーザー定義カテゴリを LocalStorage へ保存する。容量超過やストレージ無効などで例外が発生した場合は `false` を返す。 */
 export function saveUserCategories(categories: PersistedCategory[]): boolean {
     return setItem(localStorage, STORAGE_KEYS.USER_CATEGORIES, {
         version: SCHEMA_VERSION,
@@ -121,6 +140,10 @@ export function saveUserCategories(categories: PersistedCategory[]): boolean {
 
 // --- 装備 ---
 
+/**
+ * LocalStorage からユーザー定義装備を読み込む。
+ * 読み込み例外以外で警告が発生した場合（JSON 構文エラー・形式不正・不正要素）は、有効な要素のみ（解析不能時は空配列）で LocalStorage を上書き保存する。
+ */
 export function loadUserEquipments(): {
     data: PersistedEquipment[];
     warnings: string[];
@@ -133,6 +156,7 @@ export function loadUserEquipments(): {
     );
 }
 
+/** ユーザー定義装備を LocalStorage へ保存する。容量超過やストレージ無効などで例外が発生した場合は `false` を返す。 */
 export function saveUserEquipments(equipments: PersistedEquipment[]): boolean {
     return setItem(localStorage, STORAGE_KEYS.USER_EQUIPMENTS, {
         version: SCHEMA_VERSION,
@@ -142,6 +166,10 @@ export function saveUserEquipments(equipments: PersistedEquipment[]): boolean {
 
 // --- 任務 ---
 
+/**
+ * LocalStorage からユーザー定義任務を読み込む。
+ * 読み込み例外以外で警告が発生した場合（JSON 構文エラー・形式不正・不正要素）は、有効な要素のみ（解析不能時は空配列）で LocalStorage を上書き保存する。
+ */
 export function loadUserMissions(): {
     data: PersistedMission[];
     warnings: string[];
@@ -154,6 +182,7 @@ export function loadUserMissions(): {
     );
 }
 
+/** ユーザー定義任務を LocalStorage へ保存する。容量超過やストレージ無効などで例外が発生した場合は `false` を返す。 */
 export function saveUserMissions(missions: PersistedMission[]): boolean {
     return setItem(localStorage, STORAGE_KEYS.USER_MISSIONS, {
         version: SCHEMA_VERSION,
@@ -172,6 +201,10 @@ export function loadSelectedMissions(): SelectedMissions {
     return result.data ?? null;
 }
 
+/**
+ * 選択任務を SessionStorage へ保存する。`null` を渡した場合は該当キーを削除する。
+ * 容量超過やストレージ無効などで例外が発生した場合は `false` を返す。
+ */
 export function saveSelectedMissions(data: SelectedMissions): boolean {
     if (data === null) {
         try {
@@ -187,11 +220,19 @@ export function saveSelectedMissions(data: SelectedMissions): boolean {
 // --- About モーダル ---
 
 export function isAboutShown(): boolean {
-    return localStorage.getItem(STORAGE_KEYS.ABOUT_SHOWN) === 'true';
+    try {
+        return localStorage.getItem(STORAGE_KEYS.ABOUT_SHOWN) === 'true';
+    } catch {
+        return false;
+    }
 }
 
 export function saveAboutShown(): void {
-    localStorage.setItem(STORAGE_KEYS.ABOUT_SHOWN, 'true');
+    try {
+        localStorage.setItem(STORAGE_KEYS.ABOUT_SHOWN, 'true');
+    } catch {
+        console.error(`${STORAGE_KEYS.ABOUT_SHOWN}: 保存に失敗しました`);
+    }
 }
 
 // --- フィルタ（SessionStorage） ---

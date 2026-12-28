@@ -277,17 +277,20 @@ export default function ScrapListPanel({
                                                             isInsufficient &&
                                                             'text-red-700',
                                                         !isNotRequiredByBase &&
+                                                            isSufficient &&
+                                                            'text-green-700',
+                                                        !isNotRequiredByBase &&
                                                             !isInsufficient &&
+                                                            !isSufficient &&
                                                             'text-blue-700',
                                                     )}
                                                 >
                                                     {isInsufficient
-                                                        ? '不足'
-                                                        : '余剰'}{' '}
-                                                    {item.difference > 0
-                                                        ? '+'
-                                                        : ''}
-                                                    {item.difference}
+                                                        ? `不足 ${item.difference}`
+                                                        : !isNotRequiredByBase &&
+                                                            isSufficient
+                                                          ? '過不足なし'
+                                                          : `余剰 ${item.difference > 0 ? '+' : ''}${item.difference}`}
                                                 </span>
                                             </div>
                                             <div className="pl-5 text-[11px] text-slate-500 tabular-nums">

@@ -30,6 +30,10 @@ const variantStyles: Record<Variant, { icon: string; button: string }> = {
     },
 };
 
+/**
+ * 確認ダイアログを表示する。
+ * 表示時にキャンセルボタンへ初期フォーカスを移し、Escape キーまたは背景オーバーレイのクリックで `onCancel` を呼び出す。
+ */
 export default function ConfirmDialog({
     isOpen,
     title,
@@ -48,7 +52,6 @@ export default function ConfirmDialog({
 
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') onCancel();
-            else if (e.key === 'Enter') onConfirm();
         };
         document.addEventListener('keydown', handleKeyDown);
         return () => document.removeEventListener('keydown', handleKeyDown);
@@ -59,8 +62,14 @@ export default function ConfirmDialog({
     const styles = variantStyles[variant];
 
     return (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-xl shadow-xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in duration-200">
+        <div
+            className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+            onClick={onCancel}
+        >
+            <div
+                className="bg-white rounded-xl shadow-xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in duration-200"
+                onClick={(e) => e.stopPropagation()}
+            >
                 <div className="p-6">
                     <div className="flex items-center gap-3 mb-4">
                         <AlertTriangle className={cn('w-6 h-6', styles.icon)} />
@@ -73,6 +82,7 @@ export default function ConfirmDialog({
                     </p>
                     <div className="flex gap-3 justify-end">
                         <button
+                            type="button"
                             ref={cancelButtonRef}
                             onClick={onCancel}
                             className="px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 font-medium transition-colors"
@@ -80,6 +90,7 @@ export default function ConfirmDialog({
                             {cancelText}
                         </button>
                         <button
+                            type="button"
                             onClick={onConfirm}
                             className={cn(
                                 'px-4 py-2 rounded-lg font-medium transition-colors',

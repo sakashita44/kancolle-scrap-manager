@@ -26,7 +26,8 @@ export function useStorageWatcher(): void {
 
     useEffect(() => {
         const handleStorage = (event: StorageEvent): void => {
-            if (event.key === null || !WATCHED_KEYS.has(event.key)) return;
+            // Web Storage 仕様上、Storage.clear() 実行時は event.key が null になるため除外しない
+            if (event.key !== null && !WATCHED_KEYS.has(event.key)) return;
 
             // LocalStorageからデータを再読み込み
             initData();
