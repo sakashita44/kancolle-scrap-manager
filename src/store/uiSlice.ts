@@ -14,8 +14,6 @@ import {
 
 export type ModalType = 'equipment' | 'mission' | null;
 
-export type MissionSortMode = 'default' | 'compatibility';
-
 export type ConfirmDialogType =
     | 'deleteEquipment'
     | 'deleteCategory'
@@ -48,7 +46,6 @@ export interface UISlice {
     filterCategories: Set<string>;
     filterText: string;
     hideCleared: boolean;
-    sortMode: MissionSortMode;
 
     /** 装備管理モーダルを開き、`editingMission` を `null` にクリアする。 */
     openEquipmentModal: () => void;
@@ -68,7 +65,7 @@ export interface UISlice {
     /** About モーダルを閉じる。表示済みフラグが未保存の場合は LocalStorage へ保存する。 */
     closeAbout: () => void;
 
-    /** SessionStorage から `filterPeriods`、`filterCategories`、`hideCleared` を復元する。`filterText` と `sortMode` は永続化対象外のため変更しない。 */
+    /** SessionStorage から `filterPeriods`、`filterCategories`、`hideCleared` を復元する。`filterText` は永続化対象外のため変更しない。 */
     initFilters: () => void;
     /** `filterPeriods` を更新し、SessionStorage へ保存する。 */
     setFilterPeriods: (periods: Set<string>) => void;
@@ -78,9 +75,7 @@ export interface UISlice {
     setFilterText: (text: string) => void;
     /** `hideCleared` を更新し、SessionStorage へ保存する。 */
     setHideCleared: (hide: boolean) => void;
-    /** `sortMode` を更新する。SessionStorage 等への永続化は行わない。 */
-    setSortMode: (mode: MissionSortMode) => void;
-    /** `filterPeriods` / `filterCategories` / `filterText` を初期化し、空集合を `filterPeriods` / `filterCategories` の SessionStorage キーへ保存する。`hideCleared` と `sortMode` は変更しない。 */
+    /** `filterPeriods` / `filterCategories` / `filterText` を初期化し、空集合を `filterPeriods` / `filterCategories` の SessionStorage キーへ保存する。`hideCleared` は変更しない。 */
     resetFilters: () => void;
 }
 
@@ -97,7 +92,6 @@ export const createUISlice: StateCreator<AppState, [], [], UISlice> = (
     filterCategories: new Set(),
     filterText: '',
     hideCleared: true,
-    sortMode: 'default',
 
     openEquipmentModal: () => {
         set({ activeModal: 'equipment', editingMission: null });
@@ -166,10 +160,6 @@ export const createUISlice: StateCreator<AppState, [], [], UISlice> = (
     setHideCleared: (hide) => {
         set({ hideCleared: hide });
         saveHideCleared(hide);
-    },
-
-    setSortMode: (mode) => {
-        set({ sortMode: mode });
     },
 
     resetFilters: () => {

@@ -6,7 +6,7 @@ import { useStore, selectAllMissions } from '../store';
 
 /**
  * アプリ起動時の初期化（ユーザーデータ読み込み、選択状態・フィルタ復元、URL クエリ取り込み、About 初回表示判定）を行う。
- * - URL クエリによる選択取り込みと復元は `selectionInitialized` が `false` の間に一度だけ実行する。
+ * - URL クエリによる選択取り込みと、選択状態・フィルタの復元および初期化は `selectionInitialized` が `false` の間に一度だけ実行する。
  * - クエリに有効な選択がある場合は選択状態を置換しフィルタを初期化する。SessionStorage への保存が成功した場合のみ `history.replaceState` でクエリを除去し、失敗時はクエリを残す。
  * - クエリはあるが有効な選択がない場合は SessionStorage から選択状態とフィルタを復元し、クエリを除去する。
  * - クエリ由来の警告は `selectionUrlWarnings` へ設定する。
@@ -40,6 +40,8 @@ export function useAppInitialization(): void {
                         parsed.baseMission,
                         parsed.auxiliaryMissions,
                     );
+                    // resetFilters() は hideCleared を変更しないため、先に SessionStorage から復元しておく
+                    initFilters();
                     resetFilters();
                     if (saved) {
                         clearSelectionQueryParams(

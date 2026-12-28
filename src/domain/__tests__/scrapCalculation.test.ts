@@ -5,7 +5,7 @@ import {
     calculateScrapOverview,
     classifyComparisonStatus,
     evaluateMissionCompatibility,
-    sortMissionsByCompatibility,
+    getCompatibleMissions,
     toggleClearedMissionId,
     resetClearedMissionIdsByPeriod,
     type RequirementLookup,
@@ -379,6 +379,50 @@ describe('calculateScrapComparison', () => {
             ),
         ).toBe(false);
     });
+
+    it('同一ベースが個別装備と所属カテゴリを要求するとき補助分を重複計上しない', () => {
+        const insufficientCase = calcComp(
+            [eq(eq1.id, 2), cat(catGun.id, 3)],
+            [eq(eq1.id, 2)],
+        );
+        expect(
+            insufficientCase.comparison.find((c) => c.targetId === eq1.id),
+        ).toMatchObject({
+            status: 'sufficient',
+            baseCount: 2,
+            auxiliaryCount: 2,
+            difference: 0,
+        });
+        expect(
+            insufficientCase.comparison.find((c) => c.targetId === catGun.id),
+        ).toMatchObject({
+            status: 'insufficient',
+            baseCount: 1,
+            auxiliaryCount: 0,
+            difference: -1,
+        });
+
+        const surplusCase = calcComp(
+            [eq(eq1.id, 2), cat(catGun.id, 3)],
+            [eq(eq1.id, 4)],
+        );
+        expect(
+            surplusCase.comparison.find((c) => c.targetId === eq1.id),
+        ).toMatchObject({
+            status: 'sufficient',
+            baseCount: 2,
+            auxiliaryCount: 3,
+            difference: 1,
+        });
+        expect(
+            surplusCase.comparison.find((c) => c.targetId === catGun.id),
+        ).toMatchObject({
+            status: 'sufficient',
+            baseCount: 1,
+            auxiliaryCount: 1,
+            difference: 0,
+        });
+    });
 });
 
 describe('classifyComparisonStatus', () => {
@@ -521,7 +565,14 @@ describe('evaluateMissionCompatibility', () => {
             baseMission: { missionId: 'base' },
             auxiliaryMissions: [{ missionId: 'aux1' }, { missionId: 'aux2' }],
         };
-        const candidateSubset = [aux2, freeRide, partial, unrelated, cleared];
+        const candidateSubset = [
+            base,
+            aux2,
+            freeRide,
+            partial,
+            unrelated,
+            cleared,
+        ];
         const result = evaluateMissionCompatibility(
             selected,
             candidateSubset,
@@ -583,37 +634,40 @@ describe('evaluateMissionCompatibility', () => {
     });
 });
 
-describe('sortMissionsByCompatibility', () => {
+describe('getCompatibleMissions', () => {
     const missions = [
         makeMission('excluded', [cat(catGun.id, 1)]),
-        makeMission('selected', [eq(eq1.id, 3)]),
-        makeMission('noSaveHigh', [cat(catTorpedo.id, 5)]),
+        makeMission('noSave', [cat(catTorpedo.id, 5)]),
+        makeMission('negativeSave', [cat(catTorpedo.id, 2)]),
         makeMission('saveMoreAdditional', [cat(catGun.id, 6)]),
-        makeMission('saveLow', [cat(catGun.id, 2)]),
-        makeMission('saveHigh', [cat(catGun.id, 3)]),
-        makeMission('noSaveLow', [cat(catTorpedo.id, 2)]),
+        makeMission('saveLow', [cat(catGun.id, 1)]),
+        { ...makeMission('saveHighB', [cat(catGun.id, 3)]), order: 2 },
+        { ...makeMission('saveHighA', [cat(catGun.id, 3)]), order: 1 },
     ];
 
-    it('compatibilityMapが空なら元配列を変更せず入力順を返す', () => {
-        const sorted = sortMissionsByCompatibility(
-            missions,
-            new Map(),
-            new Set(['selected']),
-        );
-        expect(sorted).not.toBe(missions);
-        expect(sorted.map((m) => m.id)).toEqual(missions.map((m) => m.id));
+    it('compatibilityMapが空なら空配列を返す', () => {
+        expect(getCompatibleMissions(missions, new Map())).toEqual([]);
     });
 
-    it('節約あり（追加昇順→節約降順）→節約なし（追加昇順）→選択済み→対象外の順に並べ、元配列を変更しない', () => {
+    it('節約ありの任務のみ抽出し、追加昇順→節約降順→元配列順で返し、元配列を変更しない', () => {
         const originalIds = missions.map((m) => m.id);
         const compatibilityMap = new Map([
             [
-                'noSaveHigh',
+                'noSave',
                 {
-                    missionId: 'noSaveHigh',
+                    missionId: 'noSave',
                     additionalScrapCount: 5,
                     savedScrapCount: 0,
                     standaloneScrapCount: 5,
+                },
+            ],
+            [
+                'negativeSave',
+                {
+                    missionId: 'negativeSave',
+                    additionalScrapCount: 3,
+                    savedScrapCount: -1,
+                    standaloneScrapCount: 2,
                 },
             ],
             [
@@ -630,45 +684,43 @@ describe('sortMissionsByCompatibility', () => {
                 {
                     missionId: 'saveLow',
                     additionalScrapCount: 0,
-                    savedScrapCount: 2,
-                    standaloneScrapCount: 2,
+                    savedScrapCount: 1,
+                    standaloneScrapCount: 1,
                 },
             ],
             [
-                'saveHigh',
+                'saveHighA',
                 {
-                    missionId: 'saveHigh',
+                    missionId: 'saveHighA',
                     additionalScrapCount: 0,
                     savedScrapCount: 3,
                     standaloneScrapCount: 3,
                 },
             ],
             [
-                'noSaveLow',
+                'saveHighB',
                 {
-                    missionId: 'noSaveLow',
-                    additionalScrapCount: 2,
-                    savedScrapCount: 0,
-                    standaloneScrapCount: 2,
+                    missionId: 'saveHighB',
+                    additionalScrapCount: 0,
+                    savedScrapCount: 3,
+                    standaloneScrapCount: 3,
                 },
             ],
         ]);
 
-        const sorted = sortMissionsByCompatibility(
-            missions,
-            compatibilityMap,
-            new Set(['selected']),
-        );
-        expect(sorted).not.toBe(missions);
+        const result = getCompatibleMissions(missions, compatibilityMap);
         expect(missions.map((m) => m.id)).toEqual(originalIds);
-        expect(sorted.map((m) => m.id)).toEqual([
-            'saveHigh',
+        expect(result.map((entry) => entry.mission.id)).toEqual([
+            'saveHighB',
+            'saveHighA',
             'saveLow',
             'saveMoreAdditional',
-            'noSaveLow',
-            'noSaveHigh',
-            'selected',
-            'excluded',
+        ]);
+        expect(result.map((entry) => entry.compatibility)).toEqual([
+            compatibilityMap.get('saveHighB'),
+            compatibilityMap.get('saveHighA'),
+            compatibilityMap.get('saveLow'),
+            compatibilityMap.get('saveMoreAdditional'),
         ]);
     });
 });

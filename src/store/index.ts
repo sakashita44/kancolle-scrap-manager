@@ -317,5 +317,4 @@ export type {
     ModalType,
     ConfirmDialog,
     ConfirmDialogType,
-    MissionSortMode,
 } from './uiSlice';

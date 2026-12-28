@@ -26,8 +26,9 @@ export {
 
 export {
     evaluateMissionCompatibility,
-    sortMissionsByCompatibility,
+    getCompatibleMissions,
     type MissionCompatibility,
+    type CompatibleMissionEntry,
 } from './missionCompatibility';
 
 export {

@@ -1,21 +1,16 @@
-import { Trash2, Target, Edit2, CheckCircle2, Circle } from 'lucide-react';
+import { Trash2, Target, Edit2, Check, RotateCcw } from 'lucide-react';
 import { SOURCE, type Mission } from '../schema';
 import type { MissionCompatibility } from '../domain';
 import { useStore, selectRequirementLookup } from '../store';
 import { formatRequirementWithCount, cn } from '../utils';
 
-/**
- * 任務カードの props。
- * - `isDisabled` は選択チェックボックスのみを無効化し、クリア済み・編集・削除操作は無効化しない。
- * - 編集・削除ボタンは `mission.source === SOURCE.USER` の場合のみ表示する。
- * - `compatibility` があるとき、`additionalScrapCount <= 0 && savedScrapCount > 0` を追加廃棄なしの節約表示として扱う。
- */
 interface MissionCardProps {
     mission: Mission;
     isSelected: boolean;
     isBaseMission?: boolean;
     isCleared?: boolean;
     isDisabled?: boolean;
+    /** `savedScrapCount > 0` のときのみ相性バッジを表示し、`additionalScrapCount <= 0` は「追加廃棄なし」と表示する。 */
     compatibility?: MissionCompatibility;
     onToggle: (missionId: string) => void;
     onToggleCleared: (missionId: string) => void;
@@ -39,17 +34,14 @@ export default function MissionCard({
     const isUserDefined = mission.source === SOURCE.USER;
     const checkboxId = `mission-select-${mission.id}`;
 
-    const isFreeRide =
-        compatibility !== undefined &&
-        compatibility.additionalScrapCount <= 0 &&
-        compatibility.savedScrapCount > 0;
     const hasSavings =
         compatibility !== undefined && compatibility.savedScrapCount > 0;
+    const isFreeRide = hasSavings && compatibility.additionalScrapCount <= 0;
 
     return (
         <div
             className={cn(
-                'flex items-start gap-2 bg-white rounded-lg border shadow-sm transition-colors group relative pr-2',
+                'flex flex-col sm:flex-row sm:items-start gap-2 bg-white rounded-lg border shadow-sm transition-colors group relative sm:pr-3',
                 isDisabled && 'border-slate-200 bg-slate-50 opacity-60',
                 !isDisabled && isBaseMission && 'border-amber-400 bg-amber-50',
                 !isDisabled &&
@@ -71,7 +63,7 @@ export default function MissionCard({
             <label
                 htmlFor={checkboxId}
                 className={cn(
-                    'flex-1 min-w-0 p-4 pr-2 flex items-start gap-3',
+                    'flex-1 min-w-0 p-4 pb-2 sm:pb-4 sm:pr-2 flex items-start gap-3',
                     isDisabled ? 'cursor-not-allowed' : 'cursor-pointer',
                 )}
             >
@@ -111,22 +103,23 @@ export default function MissionCard({
                         </span>
                     </div>
                     <div className="text-sm text-slate-500 mt-1 flex flex-wrap gap-2 items-center">
-                        {compatibility && (
+                        {hasSavings && (
                             <span
+                                title={
+                                    isFreeRide
+                                        ? `現在の選択すべてに追加しても追加廃棄なし（単独より${compatibility.savedScrapCount}個節約）`
+                                        : `現在の選択すべてに追加したときの追加廃棄数（単独より${compatibility.savedScrapCount}個節約）`
+                                }
                                 className={cn(
                                     'px-2 py-0.5 rounded text-xs font-semibold border tabular-nums',
-                                    isFreeRide &&
-                                        'bg-emerald-50 text-emerald-700 border-emerald-300',
-                                    !isFreeRide &&
-                                        hasSavings &&
-                                        'bg-blue-50 text-blue-700 border-blue-200',
-                                    !hasSavings &&
-                                        'bg-slate-50 text-slate-500 border-slate-200',
+                                    isFreeRide
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                                        : 'bg-blue-50 text-blue-700 border-blue-200',
                                 )}
                             >
-                                追加 +{compatibility.additionalScrapCount}
-                                {hasSavings &&
-                                    `（節約 ${compatibility.savedScrapCount}）`}
+                                {isFreeRide
+                                    ? `追加廃棄なし（${compatibility.savedScrapCount}個節約）`
+                                    : `あと+${compatibility.additionalScrapCount}個（${compatibility.savedScrapCount}個節約）`}
                             </span>
                         )}
                         {mission.reqs.map((req, i) => (
@@ -143,28 +136,32 @@ export default function MissionCard({
                     </div>
                 </div>
             </label>
-            <div className="pt-3.5 flex items-center gap-1 flex-none">
+            <div className="px-4 pb-3 sm:px-0 sm:pb-0 sm:pt-3.5 flex items-center justify-end gap-1.5 flex-none">
                 <button
                     type="button"
                     onClick={() => onToggleCleared(mission.id)}
-                    aria-pressed={isCleared}
                     aria-label={
                         isCleared
                             ? `「${mission.name}」のクリア済みを解除`
                             : `「${mission.name}」をクリア済みにする`
                     }
-                    title={isCleared ? 'クリア済みを解除' : 'クリア済みにする'}
                     className={cn(
-                        'p-1 rounded transition-colors',
+                        'inline-flex items-center gap-1 px-2 py-1 rounded border text-xs font-medium transition-colors whitespace-nowrap',
                         isCleared
-                            ? 'text-emerald-600 hover:text-emerald-700'
-                            : 'text-slate-300 hover:text-emerald-600',
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                            : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-400 hover:text-emerald-700 hover:bg-emerald-50',
                     )}
                 >
                     {isCleared ? (
-                        <CheckCircle2 className="w-4 h-4" />
+                        <>
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>クリア解除</span>
+                        </>
                     ) : (
-                        <Circle className="w-4 h-4" />
+                        <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>クリア済みにする</span>
+                        </>
                     )}
                 </button>
                 {isUserDefined && (

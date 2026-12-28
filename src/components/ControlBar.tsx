@@ -1,6 +1,6 @@
 import { Plus, Search, RotateCcw } from 'lucide-react';
 import { FILTER_ALL, PERIOD_ORDER, type Period } from '../schema';
-import { useStore, selectAllCategories, type MissionSortMode } from '../store';
+import { useStore, selectAllCategories } from '../store';
 
 interface ClearedPeriodCount {
     period: Period;
@@ -12,15 +12,12 @@ interface ControlBarProps {
     filterCategory: string;
     filterPeriod: string;
     hideCleared: boolean;
-    sortMode: MissionSortMode;
-    hasSelectedMissions: boolean;
     clearedCount: number;
     clearedCountByPeriod: ClearedPeriodCount[];
     onFilterTextChange: (text: string) => void;
     onFilterCategoryChange: (categoryId: string) => void;
     onFilterPeriodChange: (period: string) => void;
     onHideClearedChange: (hide: boolean) => void;
-    onSortModeChange: (mode: MissionSortMode) => void;
     onResetClearedByPeriod: (period: Period, count: number) => void;
     onEquipmentClick: () => void;
     onMissionClick: () => void;
@@ -31,15 +28,12 @@ export default function ControlBar({
     filterCategory,
     filterPeriod,
     hideCleared,
-    sortMode,
-    hasSelectedMissions,
     clearedCount,
     clearedCountByPeriod,
     onFilterTextChange,
     onFilterCategoryChange,
     onFilterPeriodChange,
     onHideClearedChange,
-    onSortModeChange,
     onResetClearedByPeriod,
     onEquipmentClick,
     onMissionClick,
@@ -107,35 +101,6 @@ export default function ControlBar({
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 border-t border-slate-100 text-xs text-slate-600">
-                <div className="flex items-center gap-2">
-                    <label htmlFor="sort-mode" className="text-slate-500">
-                        並び順
-                    </label>
-                    <select
-                        id="sort-mode"
-                        value={sortMode}
-                        onChange={(e) =>
-                            onSortModeChange(e.target.value as MissionSortMode)
-                        }
-                        title={
-                            hasSelectedMissions
-                                ? undefined
-                                : '任務を選択すると相性順が有効になります'
-                        }
-                        className="px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs text-slate-700 outline-none"
-                    >
-                        <option value="default">標準順</option>
-                        <option value="compatibility">
-                            相性順（追加廃棄が少ない順）
-                        </option>
-                    </select>
-                    {sortMode === 'compatibility' && !hasSelectedMissions && (
-                        <span className="text-slate-400">
-                            任務を選択すると相性順で並び替えます
-                        </span>
-                    )}
-                </div>
-
                 <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
                     <input
                         id="filter-hide-cleared"
@@ -154,7 +119,7 @@ export default function ControlBar({
                     <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-slate-400 inline-flex items-center gap-1">
                             <RotateCcw className="w-3 h-3" />
-                            リセット:
+                            クリア済みリセット:
                         </span>
                         {clearedCountByPeriod.map(({ period, count }) => (
                             <button

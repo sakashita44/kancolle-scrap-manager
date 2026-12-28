@@ -1,4 +1,4 @@
-import { useMemo, useCallback } from 'react';
+import { useMemo, useCallback, useState, useEffect } from 'react';
 import {
     useStore,
     selectAllMissions,
@@ -11,11 +11,12 @@ import {
     calculateScrapOverview,
     buildSelectionUrl,
     evaluateMissionCompatibility,
+    getCompatibleMissions,
     matchesCategoryFilter,
-    sortMissionsByCompatibility,
 } from './domain';
 import {
     FILTER_ALL,
+    LIMITS,
     NOTICE_TYPE_VALUES,
     PERIOD_ORDER,
     type Mission,
@@ -36,6 +37,8 @@ import {
     ScrapListPanel,
     SelectedMissionsSummary,
     ControlBar,
+    CompatibleMissionsTrigger,
+    CompatibleMissionsDrawer,
     MissionList,
     Modal,
     EquipmentManager,
@@ -82,7 +85,6 @@ export default function App() {
     const filterCategories = useStore((s) => s.filterCategories);
     const filterText = useStore((s) => s.filterText);
     const hideCleared = useStore((s) => s.hideCleared);
-    const sortMode = useStore((s) => s.sortMode);
 
     const openEquipmentModal = useStore((s) => s.openEquipmentModal);
     const openMissionModal = useStore((s) => s.openMissionModal);
@@ -93,8 +95,8 @@ export default function App() {
     const setFilterPeriods = useStore((s) => s.setFilterPeriods);
     const setFilterCategories = useStore((s) => s.setFilterCategories);
     const setHideCleared = useStore((s) => s.setHideCleared);
-    const setSortMode = useStore((s) => s.setSortMode);
     const saveMission = useStore((s) => s.saveMission);
+    const toggleMission = useStore((s) => s.toggleMission);
     const toggleMissionCleared = useStore((s) => s.toggleMissionCleared);
 
     const selectedMissions = useMemo(
@@ -125,6 +127,35 @@ export default function App() {
             ),
         [selectedMissions, allMissions, requirementLookup, clearedMissionIdSet],
     );
+
+    const compatibleSuggestions = useMemo(
+        () => getCompatibleMissions(allMissions, compatibilityMap),
+        [allMissions, compatibilityMap],
+    );
+
+    const freeRideCount = useMemo(
+        () =>
+            compatibleSuggestions.filter(
+                (entry) => entry.compatibility.additionalScrapCount <= 0,
+            ).length,
+        [compatibleSuggestions],
+    );
+
+    const [isCompatibleDrawerOpen, setIsCompatibleDrawerOpen] = useState(false);
+
+    useEffect(() => {
+        if (selectedIds.length === 0) {
+            setIsCompatibleDrawerOpen(false);
+        }
+    }, [selectedIds.length]);
+
+    const handleToggleCompatibleDrawer = useCallback(() => {
+        setIsCompatibleDrawerOpen((prev) => !prev);
+    }, []);
+
+    const handleCloseCompatibleDrawer = useCallback(() => {
+        setIsCompatibleDrawerOpen(false);
+    }, []);
 
     const clearedCountByPeriod = useMemo(() => {
         const counts = new Map<Period, number>();
@@ -200,8 +231,13 @@ export default function App() {
     );
 
     const filteredMissions = useMemo(() => {
-        const filtered = allMissions.filter((m) => {
-            if (hideCleared && clearedMissionIdSet.has(m.id)) return false;
+        return allMissions.filter((m) => {
+            if (
+                hideCleared &&
+                clearedMissionIdSet.has(m.id) &&
+                !selectedIdSet.has(m.id)
+            )
+                return false;
             if (filterText && !m.name.includes(filterText)) return false;
             if (filterPeriods.size > 0 && !filterPeriods.has(m.period))
                 return false;
@@ -217,26 +253,15 @@ export default function App() {
             }
             return true;
         });
-
-        if (sortMode === 'compatibility') {
-            return sortMissionsByCompatibility(
-                filtered,
-                compatibilityMap,
-                selectedIdSet,
-            );
-        }
-        return filtered;
     }, [
         allMissions,
         hideCleared,
         clearedMissionIdSet,
+        selectedIdSet,
         filterText,
         filterPeriods,
         filterCategories,
         requirementLookup,
-        sortMode,
-        compatibilityMap,
-        selectedIdSet,
     ]);
 
     const handleFilterPeriodChange = useCallback(
@@ -330,40 +355,57 @@ export default function App() {
                         <SelectedMissionsSummary
                             onCopyUrl={handleCopySelectionUrl}
                         />
+                        <CompatibleMissionsTrigger
+                            suggestionCount={compatibleSuggestions.length}
+                            freeRideCount={freeRideCount}
+                            selectedCount={selectedIds.length}
+                            isOpen={isCompatibleDrawerOpen}
+                            onToggle={handleToggleCompatibleDrawer}
+                        />
                     </div>
                 </aside>
 
-                <main className="lg:col-start-1 lg:row-start-1 pt-4 lg:pt-0">
+                <main className="lg:col-start-1 lg:row-start-1 pt-4 lg:pt-0 space-y-4">
                     <ControlBar
                         filterText={filterText}
                         filterCategory={currentFilterCategory}
                         filterPeriod={currentFilterPeriod}
                         hideCleared={hideCleared}
-                        sortMode={sortMode}
-                        hasSelectedMissions={selectedIds.length > 0}
                         clearedCount={clearedCount}
                         clearedCountByPeriod={clearedCountByPeriod}
                         onFilterTextChange={setFilterText}
                         onFilterCategoryChange={handleFilterCategoryChange}
                         onFilterPeriodChange={handleFilterPeriodChange}
                         onHideClearedChange={setHideCleared}
-                        onSortModeChange={setSortMode}
                         onResetClearedByPeriod={requestResetClearedByPeriod}
                         onEquipmentClick={openEquipmentModal}
                         onMissionClick={() => openMissionModal()}
                     />
 
-                    <div className="mt-4">
-                        <MissionList
-                            missions={filteredMissions}
-                            compatibilityMap={compatibilityMap}
-                            onToggleCleared={toggleMissionCleared}
-                            onDelete={requestDeleteMission}
-                            onEdit={handleEditMission}
-                        />
-                    </div>
+                    <MissionList
+                        missions={filteredMissions}
+                        compatibilityMap={compatibilityMap}
+                        onToggleCleared={toggleMissionCleared}
+                        onDelete={requestDeleteMission}
+                        onEdit={handleEditMission}
+                    />
                 </main>
             </div>
+
+            <CompatibleMissionsDrawer
+                isOpen={isCompatibleDrawerOpen}
+                suggestions={compatibleSuggestions}
+                selectedCount={selectedIds.length}
+                hasBaseMission={!!baseMission}
+                isMaxSelected={
+                    selectedIds.length >= LIMITS.SELECTED_MISSIONS_MAX
+                }
+                disableEscapeClose={
+                    activeModal !== null || confirmDialog.isOpen || isAboutOpen
+                }
+                onSelectMission={toggleMission}
+                onClose={handleCloseCompatibleDrawer}
+            />
 
             <Modal
                 isOpen={activeModal === 'equipment'}

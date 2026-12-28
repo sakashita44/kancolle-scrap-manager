@@ -50,11 +50,11 @@ function formatRequirement(
 
     if (req.kind === REQUIREMENT_KIND.CATEGORY) {
         const categoryName = categoryMap.get(req.id)?.name ?? req.id;
-        return `${categoryName}(種別不問)×${req.count}`;
+        return `${categoryName}（種別不問）×${req.count}`;
     }
 
     const groupName = groupMap.get(req.id)?.name ?? req.id;
-    return `${groupName}(複合カテゴリ・種別不問)×${req.count}`;
+    return `${groupName}（複合カテゴリ・種別不問）×${req.count}`;
 }
 
 /**

@@ -36,15 +36,17 @@ export default function Header({ onAboutOpen, onDataReset }: HeaderProps) {
 
         const handleEscape = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
+                // キャプチャフェーズで処理済み印を付け、背面のドロワー側 Escape リスナーと同時に閉じるのを防ぐ
+                event.preventDefault();
                 closeMenu();
             }
         };
 
         document.addEventListener('mousedown', handleClickOutside);
-        document.addEventListener('keydown', handleEscape);
+        document.addEventListener('keydown', handleEscape, true);
         return () => {
             document.removeEventListener('mousedown', handleClickOutside);
-            document.removeEventListener('keydown', handleEscape);
+            document.removeEventListener('keydown', handleEscape, true);
         };
     }, [isMenuOpen, closeMenu]);
 

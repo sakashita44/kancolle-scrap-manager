@@ -5,6 +5,10 @@ export { default as GlobalWarningBanner } from './GlobalWarningBanner';
 export { default as AboutModal } from './AboutModal';
 export { default as Header } from './Header';
 export { default as ControlBar } from './ControlBar';
+export {
+    CompatibleMissionsTrigger,
+    CompatibleMissionsDrawer,
+} from './CompatibleMissionsPanel';
 export { default as MissionCard } from './MissionCard';
 export { default as MissionList } from './MissionList';
 export { default as MissionModal } from './MissionModal';
