@@ -1,13 +1,7 @@
-/**
- * storageイベント監視hook
- * 別タブでLocalStorageが更新された際にストアを自動再読み込みする
- */
-
 import { useEffect } from 'react';
 import { useStore, selectAllMissions } from '../store';
 import { STORAGE_KEYS } from '../schema';
 
-/** 監視対象のLocalStorageキー */
 const WATCHED_KEYS: ReadonlySet<string> = new Set([
     STORAGE_KEYS.USER_CATEGORIES,
     STORAGE_KEYS.USER_EQUIPMENTS,
@@ -15,31 +9,33 @@ const WATCHED_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * 別タブでのLocalStorage変更を検知し、ストアを自動同期する。
- *
- * `storage`イベントは同一オリジンの**別タブ**でLocalStorageが変更された場合にのみ発火する。
- * 自タブでの変更では発火しないため、ループの心配はない。
+ * 同一オリジンの別タブ・別ウィンドウによる `localStorage` の変更を監視し、ストアのユーザーデータと選択状態を同期する。
+ * 他タブの更新や破損データを上書きしないよう、再読み込み時は `autoRepair: false` を指定する。
  */
 export function useStorageWatcher(): void {
     const initData = useStore((s) => s.initData);
-    const initSelection = useStore((s) => s.initSelection);
+    const reconcileSelection = useStore((s) => s.reconcileSelection);
 
     useEffect(() => {
         const handleStorage = (event: StorageEvent): void => {
-            // Web Storage 仕様上、Storage.clear() 実行時は event.key が null になるため除外しない
+            // Web Storage API 仕様では、window.localStorage へのアクセス自体が SecurityError をスローする場合がある
+            try {
+                if (event.storageArea !== window.localStorage) return;
+            } catch {
+                return;
+            }
+            // Web Storage API 仕様では、storage.clear() 実行時の event.key は null になる
             if (event.key !== null && !WATCHED_KEYS.has(event.key)) return;
 
-            // LocalStorageからデータを再読み込み
-            initData();
+            initData({ autoRepair: false });
 
-            // 再読み込み後の全任務IDで選択状態を整合性チェック
             const missionIds = new Set(
                 selectAllMissions(useStore.getState()).map((m) => m.id),
             );
-            initSelection(missionIds);
+            reconcileSelection(missionIds);
         };
 
         window.addEventListener('storage', handleStorage);
         return () => window.removeEventListener('storage', handleStorage);
-    }, [initData, initSelection]);
+    }, [initData, reconcileSelection]);
 }
