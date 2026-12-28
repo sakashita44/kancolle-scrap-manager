@@ -3,10 +3,8 @@ import { LIMITS } from '../schema';
 import { useToggle, useCopyFeedback } from '../hooks';
 import {
     useStore,
-    selectCategoryMap,
-    selectEquipmentMap,
+    selectRequirementLookup,
     selectMissionMap,
-    selectRequirementCategoryGroupMap,
     selectSelectedCount,
 } from '../store';
 import { formatRequirementWithCount, cn } from '../utils';
@@ -19,11 +17,7 @@ interface SelectedMissionsSummaryProps {
 export default function SelectedMissionsSummary({
     onCopyUrl,
 }: SelectedMissionsSummaryProps) {
-    const categoryMap = useStore(selectCategoryMap);
-    const equipmentMap = useStore(selectEquipmentMap);
-    const requirementCategoryGroupMap = useStore(
-        selectRequirementCategoryGroupMap,
-    );
+    const requirementLookup = useStore(selectRequirementLookup);
     const missionMap = useStore(selectMissionMap);
     const baseMission = useStore((s) => s.baseMission);
     const auxiliaryMissions = useStore((s) => s.auxiliaryMissions);
@@ -43,14 +37,7 @@ export default function SelectedMissionsSummary({
             return '廃棄なし';
         }
         return mission.reqs
-            .map((req) =>
-                formatRequirementWithCount(
-                    req,
-                    categoryMap,
-                    equipmentMap,
-                    requirementCategoryGroupMap,
-                ),
-            )
+            .map((req) => formatRequirementWithCount(req, requirementLookup))
             .join(', ');
     };
 

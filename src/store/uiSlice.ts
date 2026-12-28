@@ -8,6 +8,8 @@ import {
     saveFilterPeriod,
     loadFilterCategory,
     saveFilterCategory,
+    loadHideCleared,
+    saveHideCleared,
 } from './storage';
 
 export type ModalType = 'equipment' | 'mission' | null;
@@ -16,7 +18,8 @@ export type ConfirmDialogType =
     | 'deleteEquipment'
     | 'deleteCategory'
     | 'deleteMission'
-    | 'resetData';
+    | 'resetData'
+    | 'resetClearedPeriod';
 
 export type ConfirmDialog =
     | { isOpen: false }
@@ -29,7 +32,7 @@ export type ConfirmDialog =
 
 /**
  * モーダル・確認ダイアログ・About・フィルタの UI 状態を管理する Slice。
- * 永続化対象（About 表示済みフラグは LocalStorage、周期・カテゴリフィルタは SessionStorage）の書き込み失敗は `dataWarnings` へ通知されない。
+ * 永続化対象（About 表示済みフラグは LocalStorage、周期・カテゴリフィルタとクリア済み非表示設定は SessionStorage）の書き込み失敗は `dataWarnings` へ通知されない。
  */
 export interface UISlice {
     activeModal: ModalType;
@@ -42,6 +45,7 @@ export interface UISlice {
     filterPeriods: Set<string>;
     filterCategories: Set<string>;
     filterText: string;
+    hideCleared: boolean;
 
     /** 装備管理モーダルを開き、`editingMission` を `null` にクリアする。 */
     openEquipmentModal: () => void;
@@ -61,7 +65,7 @@ export interface UISlice {
     /** About モーダルを閉じる。表示済みフラグが未保存の場合は LocalStorage へ保存する。 */
     closeAbout: () => void;
 
-    /** SessionStorage から `filterPeriods` と `filterCategories` を復元する。`filterText` は永続化対象外のため変更しない。 */
+    /** SessionStorage から `filterPeriods`、`filterCategories`、`hideCleared` を復元する。`filterText` は永続化対象外のため変更しない。 */
     initFilters: () => void;
     /** `filterPeriods` を更新し、SessionStorage へ保存する。 */
     setFilterPeriods: (periods: Set<string>) => void;
@@ -69,7 +73,9 @@ export interface UISlice {
     setFilterCategories: (categories: Set<string>) => void;
     /** `filterText` を更新する。SessionStorage 等への永続化は行わない。 */
     setFilterText: (text: string) => void;
-    /** 全フィルタを初期化し、空集合を `filterPeriods` / `filterCategories` の SessionStorage キーへ保存する。 */
+    /** `hideCleared` を更新し、SessionStorage へ保存する。 */
+    setHideCleared: (hide: boolean) => void;
+    /** `filterPeriods` / `filterCategories` / `filterText` を初期化し、空集合を `filterPeriods` / `filterCategories` の SessionStorage キーへ保存する。`hideCleared` は変更しない。 */
     resetFilters: () => void;
 }
 
@@ -85,6 +91,7 @@ export const createUISlice: StateCreator<AppState, [], [], UISlice> = (
     filterPeriods: new Set(),
     filterCategories: new Set(),
     filterText: '',
+    hideCleared: true,
 
     openEquipmentModal: () => {
         set({ activeModal: 'equipment', editingMission: null });
@@ -132,6 +139,7 @@ export const createUISlice: StateCreator<AppState, [], [], UISlice> = (
         set({
             filterPeriods: loadFilterPeriod(),
             filterCategories: loadFilterCategory(),
+            hideCleared: loadHideCleared(),
         });
     },
 
@@ -147,6 +155,11 @@ export const createUISlice: StateCreator<AppState, [], [], UISlice> = (
 
     setFilterText: (text) => {
         set({ filterText: text });
+    },
+
+    setHideCleared: (hide) => {
+        set({ hideCleared: hide });
+        saveHideCleared(hide);
     },
 
     resetFilters: () => {

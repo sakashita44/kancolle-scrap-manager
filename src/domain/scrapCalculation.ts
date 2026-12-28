@@ -1,8 +1,3 @@
-/**
- * 廃棄リスト計算ロジック
- * 選択された任務から必要最小限の廃棄装備リストを算出する純粋関数群
- */
-
 import {
     LIMITS,
     REQUIREMENT_KIND,
@@ -14,7 +9,11 @@ import {
     type SelectedMissionEntry,
 } from '../schema';
 
-// --- 出力型定義 ---
+export interface RequirementLookup {
+    equipments: ReadonlyMap<string, Equipment>;
+    categories: ReadonlyMap<string, Category>;
+    requirementCategoryGroups: ReadonlyMap<string, RequirementCategoryGroup>;
+}
 
 export interface CalcWarning {
     type: 'warning' | 'error';
@@ -23,6 +22,10 @@ export interface CalcWarning {
     missionName?: string;
 }
 
+/**
+ * 集計・包含解決後の廃棄リスト項目。
+ * `count` は他要求との MAX 集計および包含差し引き後の残余廃棄数を表す。`name` には「（種別不問）」などの表示用装飾を含めない。
+ */
 export interface ScrapListItem {
     targetKind: RequirementKind;
     targetId: string;
@@ -31,183 +34,15 @@ export interface ScrapListItem {
     count: number;
 }
 
-/**
- * ベース任務との比較結果を表示・出力用に表す 4 値ステータス。
- * - `insufficient`: ベース要求に対し補助の廃棄数が不足
- * - `exact`: ベース要求と補助の廃棄数が一致し過不足なし
- * - `surplus`: ベース要求に対し補助の廃棄数が上回り余剰が発生
- * - `excess`: ベース任務には要求されていない補助側の廃棄
- */
-export type ComparisonDisplayStatus =
-    | 'insufficient'
-    | 'exact'
-    | 'surplus'
-    | 'excess';
-
-export interface ComparisonItem extends ScrapListItem {
-    baseCount: number;
-    auxiliaryCount: number;
-    difference: number;
-    status: 'sufficient' | 'insufficient' | 'excess';
+export interface ExpandedRequirement {
+    missionId: string;
+    missionName: string;
+    kind: RequirementKind;
+    targetId: string;
+    count: number;
 }
 
-/**
- * `ComparisonItem` の 3 値 `status` を `ComparisonDisplayStatus` の 4 値へ変換する。
- * `status` が `'sufficient'` の場合は、`difference === 0` なら `'exact'`、それ以外（正の差分を前提）なら `'surplus'` を返す。
- */
-export function classifyComparisonStatus(
-    item: Pick<ComparisonItem, 'status' | 'difference'>,
-): ComparisonDisplayStatus {
-    if (item.status === 'insufficient') return 'insufficient';
-    if (item.status === 'excess') return 'excess';
-    return item.difference === 0 ? 'exact' : 'surplus';
-}
-
-function deduplicateWarnings(warnings: CalcWarning[]): CalcWarning[] {
-    const seen = new Set<string>();
-    const result: CalcWarning[] = [];
-    for (const warning of warnings) {
-        const key = `${warning.missionId ?? ''}:${warning.message}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        result.push(warning);
-    }
-    return result;
-}
-
-function buildScrapListFromRequirements(
-    validRequirements: ExpandedRequirement[],
-    equipmentMap: Map<string, Equipment>,
-    categoryMap: Map<string, Category>,
-    requirementCategoryGroupMap: Map<string, RequirementCategoryGroup>,
-): ScrapListItem[] {
-    if (validRequirements.length === 0) return [];
-    const { equipmentReqs, categoryReqs, categoryGroupReqs } =
-        groupByKind(validRequirements);
-    const equipmentCountMap = aggregateByMax(equipmentReqs);
-    const categoryCountMap = aggregateByMax(categoryReqs);
-    const categoryGroupCountMap = aggregateByMax(categoryGroupReqs);
-    resolveInclusion(
-        equipmentCountMap,
-        categoryCountMap,
-        categoryGroupCountMap,
-        equipmentMap,
-        categoryMap,
-        requirementCategoryGroupMap,
-    );
-    return generateScrapList(
-        equipmentCountMap,
-        categoryCountMap,
-        categoryGroupCountMap,
-        equipmentMap,
-        categoryMap,
-        requirementCategoryGroupMap,
-    );
-}
-
-/**
- * 廃棄リスト・ベース任務との比較結果・警告一覧をまとめて算出する。
- * - 合計選択件数（`baseMission` を 1 件として合算）が `0` 件の場合は、すべて空配列を返す。
- * - 合計選択件数が `LIMITS.SELECTED_MISSIONS_MAX` 件を超える場合は、`scrapList` と `comparison` を空配列とし、`warnings` に `type: 'error'` の要素を 1 件返す。
- * - `selectedMissions.baseMission` が `null` の場合、`scrapList` は `auxiliaryMissions` のみを対象とし、`comparison` は空配列を返す。
- * - `baseMission` 指定時、`scrapList` は `baseMission` と `auxiliaryMissions` を統合した結果を返し、`comparison` は `baseMission` に対する `auxiliaryMissions` の過不足を返す。
- * - 警告は `missionId`（未指定は空文字扱い）と `message` の組で重複を除去する。
- */
-export function calculateScrapOverview(
-    selectedMissions: {
-        baseMission: SelectedMissionEntry | null;
-        auxiliaryMissions: SelectedMissionEntry[];
-    },
-    allMissions: Mission[],
-    equipmentMap: Map<string, Equipment>,
-    categoryMap: Map<string, Category>,
-    requirementCategoryGroupMap: Map<string, RequirementCategoryGroup>,
-): {
-    scrapList: ScrapListItem[];
-    comparison: ComparisonItem[];
-    warnings: CalcWarning[];
-} {
-    const collector = new WarningCollector();
-    const totalCount =
-        (selectedMissions.baseMission ? 1 : 0) +
-        selectedMissions.auxiliaryMissions.length;
-
-    if (totalCount === 0) {
-        return { scrapList: [], comparison: [], warnings: [] };
-    }
-
-    if (totalCount > LIMITS.SELECTED_MISSIONS_MAX) {
-        collector.addError(
-            `選択可能な任務数は最大${LIMITS.SELECTED_MISSIONS_MAX}件です`,
-        );
-        return {
-            scrapList: [],
-            comparison: [],
-            warnings: deduplicateWarnings(collector.getAll()),
-        };
-    }
-
-    const missionMap = new Map(allMissions.map((m) => [m.id, m]));
-    const expandAndValidate = (entries: SelectedMissionEntry[]) =>
-        validateRequirements(
-            expandRequirements(entries, missionMap, collector),
-            equipmentMap,
-            categoryMap,
-            requirementCategoryGroupMap,
-            collector,
-        );
-
-    const validAuxReqs = expandAndValidate(selectedMissions.auxiliaryMissions);
-
-    if (!selectedMissions.baseMission) {
-        return {
-            scrapList: buildScrapListFromRequirements(
-                validAuxReqs,
-                equipmentMap,
-                categoryMap,
-                requirementCategoryGroupMap,
-            ),
-            comparison: [],
-            warnings: deduplicateWarnings(collector.getAll()),
-        };
-    }
-
-    const validBaseReqs = expandAndValidate([selectedMissions.baseMission]);
-    const baseList = buildScrapListFromRequirements(
-        validBaseReqs,
-        equipmentMap,
-        categoryMap,
-        requirementCategoryGroupMap,
-    );
-    const auxList = buildScrapListFromRequirements(
-        validAuxReqs,
-        equipmentMap,
-        categoryMap,
-        requirementCategoryGroupMap,
-    );
-    const scrapList = buildScrapListFromRequirements(
-        [...validBaseReqs, ...validAuxReqs],
-        equipmentMap,
-        categoryMap,
-        requirementCategoryGroupMap,
-    );
-    const comparison = calculateDifference(
-        baseList,
-        auxList,
-        equipmentMap,
-        requirementCategoryGroupMap,
-    );
-
-    return {
-        scrapList,
-        comparison,
-        warnings: deduplicateWarnings(collector.getAll()),
-    };
-}
-
-// --- WarningCollector ---
-
-class WarningCollector {
+export class WarningCollector {
     private items: CalcWarning[] = [];
 
     addWarning(
@@ -226,71 +61,29 @@ class WarningCollector {
     }
 }
 
-// --- 内部型 ---
-
-interface ExpandedRequirement {
-    missionId: string;
-    missionName: string;
-    kind: RequirementKind;
-    targetId: string;
-    count: number;
+/**
+ * `missionId`（未指定は空文字扱い）と `message` の組をキーに警告を重複排除し、先に出現した要素を残す。
+ * `type` は判定キーに含めない。
+ */
+export function deduplicateWarnings(warnings: CalcWarning[]): CalcWarning[] {
+    const seen = new Set<string>();
+    const result: CalcWarning[] = [];
+    for (const warning of warnings) {
+        const key = `${warning.missionId ?? ''}:${warning.message}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        result.push(warning);
+    }
+    return result;
 }
 
-// --- メイン計算 ---
-
-export function calculateScrapList(
+/**
+ * 選択任務の要求一覧を展開してフラットな配列にする。
+ * `missionMap` に存在しない任務 ID は `collector` に警告を記録してスキップする。`reqs` が空の任務は警告なしでスキップし、選択任務 ID の重複排除は行わない。
+ */
+export function expandRequirements(
     selectedMissions: SelectedMissionEntry[],
-    allMissions: Mission[],
-    equipmentMap: Map<string, Equipment>,
-    categoryMap: Map<string, Category>,
-    requirementCategoryGroupMap: Map<string, RequirementCategoryGroup>,
-): { scrapList: ScrapListItem[]; warnings: CalcWarning[] } {
-    const collector = new WarningCollector();
-
-    // フェーズ1: 事前チェック
-    if (!selectedMissions || selectedMissions.length === 0) {
-        return { scrapList: [], warnings: [] };
-    }
-
-    if (selectedMissions.length > LIMITS.SELECTED_MISSIONS_MAX) {
-        collector.addError(
-            `選択可能な任務数は最大${LIMITS.SELECTED_MISSIONS_MAX}件です`,
-        );
-        return { scrapList: [], warnings: collector.getAll() };
-    }
-
-    // フェーズ2: 要求装備の展開
-    const missionMap = new Map(allMissions.map((m) => [m.id, m]));
-    const allRequirements = expandRequirements(
-        selectedMissions,
-        missionMap,
-        collector,
-    );
-
-    // フェーズ2.5: 整合性チェック
-    const validRequirements = validateRequirements(
-        allRequirements,
-        equipmentMap,
-        categoryMap,
-        requirementCategoryGroupMap,
-        collector,
-    );
-
-    const scrapList = buildScrapListFromRequirements(
-        validRequirements,
-        equipmentMap,
-        categoryMap,
-        requirementCategoryGroupMap,
-    );
-
-    return { scrapList, warnings: collector.getAll() };
-}
-
-// --- フェーズ2: 要求装備の展開 ---
-
-function expandRequirements(
-    selectedMissions: SelectedMissionEntry[],
-    missionMap: Map<string, Mission>,
+    missionMap: ReadonlyMap<string, Mission>,
     collector: WarningCollector,
 ): ExpandedRequirement[] {
     const result: ExpandedRequirement[] = [];
@@ -322,18 +115,18 @@ function expandRequirements(
     return result;
 }
 
-// --- フェーズ2.5: 整合性チェック ---
-
-function validateRequirements(
+/**
+ * 参照マスタに照らして有効な要求のみを返す。
+ * `categoryGroup` は一部の `categoryIds` が無効でも有効な ID が 1 件以上あれば要求自体を残し、無効 ID について警告を記録する。有効な ID が 0 件の場合は要求を除外する。
+ */
+export function validateRequirements(
     reqs: ExpandedRequirement[],
-    equipmentMap: Map<string, Equipment>,
-    categoryMap: Map<string, Category>,
-    requirementCategoryGroupMap: Map<string, RequirementCategoryGroup>,
+    lookup: RequirementLookup,
     collector: WarningCollector,
 ): ExpandedRequirement[] {
     return reqs.filter((req) => {
         if (req.kind === REQUIREMENT_KIND.CATEGORY) {
-            if (!categoryMap.has(req.targetId)) {
+            if (!lookup.categories.has(req.targetId)) {
                 collector.addWarning(
                     `カテゴリID "${req.targetId}" が存在しません`,
                     {
@@ -344,7 +137,7 @@ function validateRequirements(
                 return false;
             }
         } else if (req.kind === REQUIREMENT_KIND.EQUIPMENT) {
-            if (!equipmentMap.has(req.targetId)) {
+            if (!lookup.equipments.has(req.targetId)) {
                 collector.addWarning(
                     `装備ID "${req.targetId}" が存在しません`,
                     {
@@ -355,9 +148,8 @@ function validateRequirements(
                 return false;
             }
         } else {
-            const requirementCategoryGroup = requirementCategoryGroupMap.get(
-                req.targetId,
-            );
+            const requirementCategoryGroup =
+                lookup.requirementCategoryGroups.get(req.targetId);
             if (!requirementCategoryGroup) {
                 collector.addWarning(
                     `要求カテゴリグループID "${req.targetId}" が存在しません`,
@@ -381,11 +173,11 @@ function validateRequirements(
 
             const missingCategoryIds =
                 requirementCategoryGroup.categoryIds.filter(
-                    (categoryId) => !categoryMap.has(categoryId),
+                    (categoryId) => !lookup.categories.has(categoryId),
                 );
             const hasValidCategoryId =
                 requirementCategoryGroup.categoryIds.some((categoryId) =>
-                    categoryMap.has(categoryId),
+                    lookup.categories.has(categoryId),
                 );
             if (!hasValidCategoryId) {
                 collector.addWarning(
@@ -412,8 +204,6 @@ function validateRequirements(
     });
 }
 
-// --- フェーズ3: 種別ごとにグループ化 ---
-
 function groupByKind(reqs: ExpandedRequirement[]): {
     equipmentReqs: ExpandedRequirement[];
     categoryReqs: ExpandedRequirement[];
@@ -436,8 +226,6 @@ function groupByKind(reqs: ExpandedRequirement[]): {
     return { equipmentReqs, categoryReqs, categoryGroupReqs };
 }
 
-// --- フェーズ4/5: MAX集計 ---
-
 function aggregateByMax(reqs: ExpandedRequirement[]): Map<string, number> {
     const countMap = new Map<string, number>();
 
@@ -449,20 +237,18 @@ function aggregateByMax(reqs: ExpandedRequirement[]): Map<string, number> {
     return countMap;
 }
 
-// --- フェーズ6: 包含関係の解決 ---
-
+// 引数の `categoryCountMap` と `categoryGroupCountMap` を直接更新する。
+// 先にカテゴリ残数を個別装備分で減算し、その残数と個別装備分をグループ要求から差し引く順序を守らないと、個別装備分が二重差し引きされる。
 function resolveInclusion(
     equipmentCountMap: Map<string, number>,
     categoryCountMap: Map<string, number>,
     categoryGroupCountMap: Map<string, number>,
-    equipmentMap: Map<string, Equipment>,
-    categoryMap: Map<string, Category>,
-    requirementCategoryGroupMap: Map<string, RequirementCategoryGroup>,
+    lookup: RequirementLookup,
 ): void {
     for (const [categoryId, categoryCount] of categoryCountMap) {
         let itemTotalInCategory = 0;
         for (const [eqId, eqCount] of equipmentCountMap) {
-            const equipment = equipmentMap.get(eqId);
+            const equipment = lookup.equipments.get(eqId);
             if (equipment && equipment.categoryId === categoryId) {
                 itemTotalInCategory += eqCount;
             }
@@ -478,14 +264,14 @@ function resolveInclusion(
 
     for (const [categoryGroupId, categoryGroupCount] of categoryGroupCountMap) {
         const requirementCategoryGroup =
-            requirementCategoryGroupMap.get(categoryGroupId);
+            lookup.requirementCategoryGroups.get(categoryGroupId);
         if (!requirementCategoryGroup) {
             continue;
         }
 
         const categoryIds = new Set(
             requirementCategoryGroup.categoryIds.filter((categoryId) =>
-                categoryMap.has(categoryId),
+                lookup.categories.has(categoryId),
             ),
         );
         if (categoryIds.size === 0) {
@@ -495,7 +281,7 @@ function resolveInclusion(
         let coveredCount = 0;
 
         for (const [eqId, eqCount] of equipmentCountMap) {
-            const equipment = equipmentMap.get(eqId);
+            const equipment = lookup.equipments.get(eqId);
             if (equipment && categoryIds.has(equipment.categoryId)) {
                 coveredCount += eqCount;
             }
@@ -516,22 +302,18 @@ function resolveInclusion(
     }
 }
 
-// --- フェーズ7: 廃棄リスト生成 ---
-
 function generateScrapList(
     equipmentCountMap: Map<string, number>,
     categoryCountMap: Map<string, number>,
     categoryGroupCountMap: Map<string, number>,
-    equipmentMap: Map<string, Equipment>,
-    categoryMap: Map<string, Category>,
-    requirementCategoryGroupMap: Map<string, RequirementCategoryGroup>,
+    lookup: RequirementLookup,
 ): ScrapListItem[] {
     const scrapList: ScrapListItem[] = [];
 
     for (const [eqId, count] of equipmentCountMap) {
-        const equipment = equipmentMap.get(eqId);
+        const equipment = lookup.equipments.get(eqId);
         if (equipment) {
-            const category = categoryMap.get(equipment.categoryId);
+            const category = lookup.categories.get(equipment.categoryId);
             scrapList.push({
                 targetKind: REQUIREMENT_KIND.EQUIPMENT,
                 targetId: equipment.id,
@@ -543,7 +325,7 @@ function generateScrapList(
     }
 
     for (const [categoryId, count] of categoryCountMap) {
-        const category = categoryMap.get(categoryId);
+        const category = lookup.categories.get(categoryId);
         if (category) {
             scrapList.push({
                 targetKind: REQUIREMENT_KIND.CATEGORY,
@@ -557,7 +339,7 @@ function generateScrapList(
 
     for (const [categoryGroupId, count] of categoryGroupCountMap) {
         const requirementCategoryGroup =
-            requirementCategoryGroupMap.get(categoryGroupId);
+            lookup.requirementCategoryGroups.get(categoryGroupId);
         if (requirementCategoryGroup) {
             scrapList.push({
                 targetKind: REQUIREMENT_KIND.CATEGORY_GROUP,
@@ -576,274 +358,68 @@ function generateScrapList(
     return scrapList;
 }
 
-// --- 過不足計算 ---
-
-export function calculateScrapComparison(
-    selectedMissions: {
-        baseMission: SelectedMissionEntry | null;
-        auxiliaryMissions: SelectedMissionEntry[];
-    },
-    allMissions: Mission[],
-    equipmentMap: Map<string, Equipment>,
-    categoryMap: Map<string, Category>,
-    requirementCategoryGroupMap: Map<string, RequirementCategoryGroup>,
-): {
-    baseRequirements: ScrapListItem[];
-    auxiliaryScrapList: ScrapListItem[];
-    comparison: ComparisonItem[];
-    warnings: CalcWarning[];
-} {
-    if (!selectedMissions.baseMission) {
-        const auxResult = calculateScrapList(
-            selectedMissions.auxiliaryMissions,
-            allMissions,
-            equipmentMap,
-            categoryMap,
-            requirementCategoryGroupMap,
-        );
-        return {
-            baseRequirements: [],
-            auxiliaryScrapList: auxResult.scrapList,
-            comparison: [],
-            warnings: auxResult.warnings,
-        };
-    }
-
-    const baseResult = calculateScrapList(
-        [selectedMissions.baseMission],
-        allMissions,
-        equipmentMap,
-        categoryMap,
-        requirementCategoryGroupMap,
+/**
+ * 検証済みの要求一覧から、MAX 集計・一方向包含解決（`equipment` → `category` → `categoryGroup`）を経て廃棄リストを生成する。
+ * `validRequirements` は `validateRequirements` 通過済みを前提とする。残余が 0 以下の要求は除外し、結果は `categoryName` の日本語ロケール昇順で返す。
+ */
+export function buildScrapListFromRequirements(
+    validRequirements: ExpandedRequirement[],
+    lookup: RequirementLookup,
+): ScrapListItem[] {
+    if (validRequirements.length === 0) return [];
+    const { equipmentReqs, categoryReqs, categoryGroupReqs } =
+        groupByKind(validRequirements);
+    const equipmentCountMap = aggregateByMax(equipmentReqs);
+    const categoryCountMap = aggregateByMax(categoryReqs);
+    const categoryGroupCountMap = aggregateByMax(categoryGroupReqs);
+    resolveInclusion(
+        equipmentCountMap,
+        categoryCountMap,
+        categoryGroupCountMap,
+        lookup,
     );
-
-    const auxResult = calculateScrapList(
-        selectedMissions.auxiliaryMissions,
-        allMissions,
-        equipmentMap,
-        categoryMap,
-        requirementCategoryGroupMap,
+    return generateScrapList(
+        equipmentCountMap,
+        categoryCountMap,
+        categoryGroupCountMap,
+        lookup,
     );
-
-    const comparison = calculateDifference(
-        baseResult.scrapList,
-        auxResult.scrapList,
-        equipmentMap,
-        requirementCategoryGroupMap,
-    );
-
-    return {
-        baseRequirements: baseResult.scrapList,
-        auxiliaryScrapList: auxResult.scrapList,
-        comparison,
-        warnings: [...baseResult.warnings, ...auxResult.warnings],
-    };
-}
-
-// --- 過不足の詳細計算 ---
-
-function calculateDifference(
-    baseReqs: ScrapListItem[],
-    auxList: ScrapListItem[],
-    equipmentMap: Map<string, Equipment>,
-    requirementCategoryGroupMap: Map<string, RequirementCategoryGroup>,
-): ComparisonItem[] {
-    const comparison: ComparisonItem[] = [];
-
-    for (const baseReq of baseReqs) {
-        let auxiliaryCount = 0;
-
-        if (baseReq.targetKind === REQUIREMENT_KIND.EQUIPMENT) {
-            const auxItem = auxList.find(
-                (a) => a.targetId === baseReq.targetId,
-            );
-            if (auxItem) auxiliaryCount = auxItem.count;
-        } else if (baseReq.targetKind === REQUIREMENT_KIND.CATEGORY) {
-            const categoryId = baseReq.targetId;
-
-            const auxCategory = auxList.find(
-                (a) =>
-                    a.targetKind === REQUIREMENT_KIND.CATEGORY &&
-                    a.targetId === categoryId,
-            );
-            if (auxCategory) auxiliaryCount += auxCategory.count;
-
-            for (const auxItem of auxList) {
-                if (auxItem.targetKind === REQUIREMENT_KIND.EQUIPMENT) {
-                    const eq = equipmentMap.get(auxItem.targetId);
-                    if (eq && eq.categoryId === categoryId) {
-                        auxiliaryCount += auxItem.count;
-                    }
-                }
-            }
-        } else {
-            const requirementCategoryGroup = requirementCategoryGroupMap.get(
-                baseReq.targetId,
-            );
-
-            if (!requirementCategoryGroup) {
-                continue;
-            }
-
-            const categoryIdSet = new Set(requirementCategoryGroup.categoryIds);
-
-            const auxCategoryGroup = auxList.find(
-                (a) =>
-                    a.targetKind === REQUIREMENT_KIND.CATEGORY_GROUP &&
-                    a.targetId === baseReq.targetId,
-            );
-            if (auxCategoryGroup) auxiliaryCount += auxCategoryGroup.count;
-
-            for (const auxItem of auxList) {
-                if (auxItem.targetKind === REQUIREMENT_KIND.CATEGORY) {
-                    if (categoryIdSet.has(auxItem.targetId)) {
-                        auxiliaryCount += auxItem.count;
-                    }
-                } else if (auxItem.targetKind === REQUIREMENT_KIND.EQUIPMENT) {
-                    const eq = equipmentMap.get(auxItem.targetId);
-                    if (eq && categoryIdSet.has(eq.categoryId)) {
-                        auxiliaryCount += auxItem.count;
-                    }
-                }
-            }
-        }
-
-        const difference = auxiliaryCount - baseReq.count;
-        comparison.push({
-            ...baseReq,
-            baseCount: baseReq.count,
-            auxiliaryCount,
-            difference,
-            status: difference >= 0 ? 'sufficient' : 'insufficient',
-        });
-    }
-
-    for (const auxItem of auxList) {
-        const existsInBase = baseReqs.some((b) => {
-            if (
-                b.targetKind === REQUIREMENT_KIND.EQUIPMENT &&
-                auxItem.targetKind === REQUIREMENT_KIND.EQUIPMENT
-            ) {
-                return b.targetId === auxItem.targetId;
-            }
-            if (
-                b.targetKind === REQUIREMENT_KIND.CATEGORY &&
-                auxItem.targetKind === REQUIREMENT_KIND.CATEGORY
-            ) {
-                return b.targetId === auxItem.targetId;
-            }
-            if (
-                b.targetKind === REQUIREMENT_KIND.CATEGORY &&
-                auxItem.targetKind === REQUIREMENT_KIND.EQUIPMENT
-            ) {
-                const eq = equipmentMap.get(auxItem.targetId);
-                return eq !== undefined && eq.categoryId === b.targetId;
-            }
-            if (
-                b.targetKind === REQUIREMENT_KIND.CATEGORY_GROUP &&
-                auxItem.targetKind === REQUIREMENT_KIND.CATEGORY_GROUP
-            ) {
-                return b.targetId === auxItem.targetId;
-            }
-            if (
-                b.targetKind === REQUIREMENT_KIND.CATEGORY_GROUP &&
-                auxItem.targetKind === REQUIREMENT_KIND.CATEGORY
-            ) {
-                const requirementCategoryGroup =
-                    requirementCategoryGroupMap.get(b.targetId);
-                return requirementCategoryGroup
-                    ? requirementCategoryGroup.categoryIds.includes(
-                          auxItem.targetId,
-                      )
-                    : false;
-            }
-            if (
-                b.targetKind === REQUIREMENT_KIND.CATEGORY_GROUP &&
-                auxItem.targetKind === REQUIREMENT_KIND.EQUIPMENT
-            ) {
-                const requirementCategoryGroup =
-                    requirementCategoryGroupMap.get(b.targetId);
-                const eq = equipmentMap.get(auxItem.targetId);
-                return requirementCategoryGroup && eq
-                    ? requirementCategoryGroup.categoryIds.includes(
-                          eq.categoryId,
-                      )
-                    : false;
-            }
-            return false;
-        });
-
-        if (existsInBase) continue;
-
-        // ベース側の廃棄が補助要求の範囲に含まれる場合, その分だけ追加廃棄は不要になる
-        const coveredByBase = countBaseCoveredBy(
-            auxItem,
-            baseReqs,
-            equipmentMap,
-            requirementCategoryGroupMap,
-        );
-        const residual = auxItem.count - coveredByBase;
-        if (residual <= 0) continue;
-
-        comparison.push({
-            ...auxItem,
-            count: residual,
-            baseCount: 0,
-            auxiliaryCount: residual,
-            difference: residual,
-            status: 'excess',
-        });
-    }
-
-    comparison.sort((a, b) =>
-        a.categoryName.localeCompare(b.categoryName, 'ja'),
-    );
-
-    return comparison;
 }
 
 /**
- * 補助要求の対象範囲に含まれるベース要求の合計数を求める
- * ベース側の廃棄リストは包含解決済みのため, 対象が重複して計上されることはない
+ * 選択任務から最小廃棄リストと警告一覧を算出する。
+ * 0 件時は空の結果を返し、`LIMITS.SELECTED_MISSIONS_MAX` 件を超過した場合は空の `scrapList` と `type: 'error'` の警告 1 件を返す。警告の重複排除は行わない。
  */
-function countBaseCoveredBy(
-    auxItem: ScrapListItem,
-    baseReqs: ScrapListItem[],
-    equipmentMap: Map<string, Equipment>,
-    requirementCategoryGroupMap: Map<string, RequirementCategoryGroup>,
-): number {
-    if (auxItem.targetKind === REQUIREMENT_KIND.EQUIPMENT) return 0;
+export function calculateScrapList(
+    selectedMissions: SelectedMissionEntry[],
+    allMissions: Mission[],
+    lookup: RequirementLookup,
+): { scrapList: ScrapListItem[]; warnings: CalcWarning[] } {
+    const collector = new WarningCollector();
 
-    if (auxItem.targetKind === REQUIREMENT_KIND.CATEGORY) {
-        let covered = 0;
-        for (const baseReq of baseReqs) {
-            if (baseReq.targetKind !== REQUIREMENT_KIND.EQUIPMENT) continue;
-            const equipment = equipmentMap.get(baseReq.targetId);
-            if (equipment && equipment.categoryId === auxItem.targetId) {
-                covered += baseReq.count;
-            }
-        }
-        return covered;
+    if (!selectedMissions || selectedMissions.length === 0) {
+        return { scrapList: [], warnings: [] };
     }
 
-    const requirementCategoryGroup = requirementCategoryGroupMap.get(
-        auxItem.targetId,
+    if (selectedMissions.length > LIMITS.SELECTED_MISSIONS_MAX) {
+        collector.addError(
+            `選択可能な任務数は最大${LIMITS.SELECTED_MISSIONS_MAX}件です`,
+        );
+        return { scrapList: [], warnings: collector.getAll() };
+    }
+
+    const missionMap = new Map(allMissions.map((m) => [m.id, m]));
+    const allRequirements = expandRequirements(
+        selectedMissions,
+        missionMap,
+        collector,
     );
-    if (!requirementCategoryGroup) return 0;
+    const validRequirements = validateRequirements(
+        allRequirements,
+        lookup,
+        collector,
+    );
+    const scrapList = buildScrapListFromRequirements(validRequirements, lookup);
 
-    const categoryIdSet = new Set(requirementCategoryGroup.categoryIds);
-    let covered = 0;
-    for (const baseReq of baseReqs) {
-        if (baseReq.targetKind === REQUIREMENT_KIND.EQUIPMENT) {
-            const equipment = equipmentMap.get(baseReq.targetId);
-            if (equipment && categoryIdSet.has(equipment.categoryId)) {
-                covered += baseReq.count;
-            }
-        } else if (baseReq.targetKind === REQUIREMENT_KIND.CATEGORY) {
-            if (categoryIdSet.has(baseReq.targetId)) {
-                covered += baseReq.count;
-            }
-        }
-    }
-    return covered;
+    return { scrapList, warnings: collector.getAll() };
 }

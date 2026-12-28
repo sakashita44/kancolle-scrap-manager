@@ -2,6 +2,7 @@ import { z } from 'zod/v4';
 import {
     STORAGE_KEYS,
     SCHEMA_VERSION,
+    missionIdSchema,
     persistedCategorySchema,
     persistedEquipmentSchema,
     persistedMissionSchema,
@@ -206,6 +207,35 @@ export function saveUserMissions(missions: PersistedMission[]): boolean {
     });
 }
 
+/**
+ * LocalStorage からクリア済み任務 ID 一覧を読み込み、出現順を保って重複排除して返す。
+ * 検証エラーや構文エラー時の扱いは `LoadArrayOptions.autoRepair` に従う。
+ */
+export function loadClearedMissions(options?: LoadArrayOptions): {
+    data: string[];
+    warnings: string[];
+} {
+    const result = loadArrayWithValidation(
+        'local',
+        STORAGE_KEYS.CLEARED_MISSIONS,
+        missionIdSchema,
+        'missionIds',
+        options,
+    );
+    return {
+        data: Array.from(new Set(result.data)),
+        warnings: result.warnings,
+    };
+}
+
+/** `missionIds` の重複を出現順で排除したうえ、LocalStorage へ保存する。 */
+export function saveClearedMissions(missionIds: string[]): boolean {
+    return setItem('local', STORAGE_KEYS.CLEARED_MISSIONS, {
+        version: SCHEMA_VERSION,
+        missionIds: Array.from(new Set(missionIds)),
+    });
+}
+
 export function loadSelectedMissions(): SelectedMissions {
     const result = getItem(
         'session',
@@ -279,4 +309,20 @@ export function loadFilterCategory(): Set<string> {
 
 export function saveFilterCategory(categories: Set<string>): void {
     setItem('session', STORAGE_KEYS.FILTER_CATEGORY, [...categories]);
+}
+
+/** SessionStorage からクリア済み非表示設定を読み込む。保存値が文字列 `'false'` のときのみ `false` を返し、未保存・読み込み失敗・その他の値では `true` を返す。 */
+export function loadHideCleared(): boolean {
+    const storage = getStorage('session');
+    if (!storage) return true;
+    try {
+        return storage.getItem(STORAGE_KEYS.FILTER_HIDE_CLEARED) !== 'false';
+    } catch {
+        return true;
+    }
+}
+
+/** クリア済み非表示設定を SessionStorage へ保存する。書き込み成否は返さず、失敗時は `console.error` 出力のみ行う。 */
+export function saveHideCleared(hide: boolean): void {
+    setItem('session', STORAGE_KEYS.FILTER_HIDE_CLEARED, hide);
 }

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { buildLlmsTxt } from './src/utils/aiContext';
+import { buildLlmsTxt } from './scripts/llmsTxt';
 import type {
     PersistedCategory,
     PersistedEquipment,

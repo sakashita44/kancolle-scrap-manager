@@ -3,8 +3,6 @@
  * アプリ全体で使用する列挙型・制限値・キー名
  */
 
-// --- スキーマバージョン ---
-
 export const APP_META = {
     NAME: '艦これ 工廠任務廃棄マネージャー',
     SHORT_NAME: '工廠任務廃棄マネージャー',
@@ -18,6 +16,8 @@ export const SELECTION_QUERY_PARAMS = {
     BASE: 'base',
     AUX: 'aux',
 } as const;
+
+// --- スキーマバージョン ---
 
 export const SCHEMA_VERSION = '2.0.0';
 
@@ -99,10 +99,12 @@ export const STORAGE_KEYS = {
     USER_CATEGORIES: 'ksp_user_categories',
     USER_EQUIPMENTS: 'ksp_user_equipments',
     USER_MISSIONS: 'ksp_user_missions',
+    CLEARED_MISSIONS: 'ksp_cleared_missions',
     SELECTED_MISSIONS: 'ksp_selected_missions',
     ABOUT_SHOWN: 'ksp_about_shown',
     FILTER_PERIOD: 'ksp_filter_period',
     FILTER_CATEGORY: 'ksp_filter_category',
+    FILTER_HIDE_CLEARED: 'ksp_filter_hide_cleared',
 } as const;
 
 // --- 制限値 ---

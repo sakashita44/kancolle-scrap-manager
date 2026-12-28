@@ -1,13 +1,18 @@
 import type { StateCreator } from 'zustand';
-import type { AppState } from './index';
+import { selectAllMissions, type AppState } from './index';
 import {
     ID_PREFIX,
     STORAGE_KEYS,
+    type Period,
     type PersistedCategory,
     type PersistedEquipment,
     type PersistedMission,
     type MissionFormValues,
 } from '../schema';
+import {
+    resetClearedMissionIdsByPeriod,
+    toggleClearedMissionId,
+} from '../domain';
 import {
     loadUserCategories,
     saveUserCategories,
@@ -15,6 +20,8 @@ import {
     saveUserEquipments,
     loadUserMissions,
     saveUserMissions,
+    loadClearedMissions,
+    saveClearedMissions,
     type LoadArrayOptions,
 } from './storage';
 
@@ -26,6 +33,9 @@ export interface DataSlice {
     userCategories: PersistedCategory[];
     userEquipments: PersistedEquipment[];
     userMissions: PersistedMission[];
+    clearedMissionIds: string[];
+    /** `STORAGE_KEYS` のユーザーデータ 4 キーごとの読み込み警告。`loadWarnings` はこの内容を固定順で平坦化した派生配列。 */
+    loadWarningsByKey: Partial<Record<string, string[]>>;
     loadWarnings: string[];
     failedStorageKeys: string[];
     dataWarnings: string[];
@@ -38,7 +48,12 @@ export interface DataSlice {
     swapUserEquipmentOrder: (id1: string, id2: string) => void;
 
     saveMission: (formData: MissionFormValues, editingId?: string) => void;
+    /** ユーザー任務を削除し、選択状態とクリア済み状態からも除去する。クリア済み状態に変化があった場合のみ `CLEARED_MISSIONS` キーへ保存する。 */
     deleteUserMission: (id: string) => void;
+
+    toggleMissionCleared: (missionId: string) => void;
+    /** `selectAllMissions` に含まれる指定周期の任務についてクリア済み状態を解除する。変化がない場合はストア更新と保存を行わない。 */
+    resetClearedByPeriod: (period: Period) => void;
 
     /**
      * 指定カテゴリとそれに属する装備を削除する。
@@ -47,10 +62,16 @@ export interface DataSlice {
     deleteCategoryWithDependents: (categoryId: string) => void;
 
     /**
-     * localStorage からユーザーデータを再読み込みし、`loadWarnings` を置き換える。
+     * localStorage からユーザーデータを再読み込みし、`loadWarningsByKey` と `loadWarnings` を置き換える。
      * 既存の `failedStorageKeys` は保持したまま `dataWarnings` を再構築する。
      */
     initData: (options?: LoadArrayOptions) => void;
+    /**
+     * localStorage から指定キーのユーザーデータのみを `autoRepair: false` で再読み込みし、該当データ・`loadWarningsByKey`・`loadWarnings`・`dataWarnings` を更新する（他タブの更新や破損データを上書きしないよう自動修復しない。`failedStorageKeys` は保持する）。
+     * `key` が `null` の場合は `initData({ autoRepair: false })` でユーザーデータ 4 種すべてを再読み込みする。対象 4 キー以外の値が渡された場合は何もしない。
+     */
+    syncFromStorage: (key: string | null) => void;
+    /** 選択状態を解除し、ユーザーデータ 4 種（カテゴリ・装備・任務・クリア済み）と `loadWarningsByKey`・`loadWarnings`、およびこれら 4 キーの `failedStorageKeys` を初期化したうえで空データを上書き保存する。 */
     resetAllUserData: () => void;
     /**
      * ストレージキー単位で書き込み成否を記録し、`dataWarnings` を更新する。
@@ -69,6 +90,17 @@ function buildDataWarnings(
     return failedStorageKeys.length > 0
         ? [...loadWarnings, STORAGE_WRITE_ERROR_MESSAGE]
         : [...loadWarnings];
+}
+
+function flattenLoadWarnings(
+    warningsByKey: Partial<Record<string, string[]>>,
+): string[] {
+    return [
+        ...(warningsByKey[STORAGE_KEYS.USER_CATEGORIES] ?? []),
+        ...(warningsByKey[STORAGE_KEYS.USER_EQUIPMENTS] ?? []),
+        ...(warningsByKey[STORAGE_KEYS.USER_MISSIONS] ?? []),
+        ...(warningsByKey[STORAGE_KEYS.CLEARED_MISSIONS] ?? []),
+    ];
 }
 
 function generateId(prefix: string): string {
@@ -117,6 +149,8 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
         userCategories: [],
         userEquipments: [],
         userMissions: [],
+        clearedMissionIds: [],
+        loadWarningsByKey: {},
         loadWarnings: [],
         failedStorageKeys: [],
         dataWarnings: [],
@@ -127,21 +161,66 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
             const catResult = loadUserCategories(options);
             const eqResult = loadUserEquipments(options);
             const msResult = loadUserMissions(options);
+            const clearedResult = loadClearedMissions(options);
 
-            const nextLoadWarnings = [
-                ...catResult.warnings,
-                ...eqResult.warnings,
-                ...msResult.warnings,
-            ];
+            const nextWarningsByKey: Partial<Record<string, string[]>> = {
+                [STORAGE_KEYS.USER_CATEGORIES]: catResult.warnings,
+                [STORAGE_KEYS.USER_EQUIPMENTS]: eqResult.warnings,
+                [STORAGE_KEYS.USER_MISSIONS]: msResult.warnings,
+                [STORAGE_KEYS.CLEARED_MISSIONS]: clearedResult.warnings,
+            };
+            const nextLoadWarnings = flattenLoadWarnings(nextWarningsByKey);
 
             set({
                 userCategories: catResult.data,
                 userEquipments: eqResult.data,
                 userMissions: msResult.data,
+                clearedMissionIds: clearedResult.data,
+                loadWarningsByKey: nextWarningsByKey,
                 loadWarnings: nextLoadWarnings,
                 dataWarnings: buildDataWarnings(
                     nextLoadWarnings,
                     get().failedStorageKeys,
+                ),
+            });
+        },
+
+        syncFromStorage: (key) => {
+            if (key === null) {
+                get().initData({ autoRepair: false });
+                return;
+            }
+            const { loadWarningsByKey, failedStorageKeys } = get();
+            const nextWarningsByKey = { ...loadWarningsByKey };
+            let patch: Partial<DataSlice> | null = null;
+
+            if (key === STORAGE_KEYS.USER_CATEGORIES) {
+                const res = loadUserCategories({ autoRepair: false });
+                nextWarningsByKey[key] = res.warnings;
+                patch = { userCategories: res.data };
+            } else if (key === STORAGE_KEYS.USER_EQUIPMENTS) {
+                const res = loadUserEquipments({ autoRepair: false });
+                nextWarningsByKey[key] = res.warnings;
+                patch = { userEquipments: res.data };
+            } else if (key === STORAGE_KEYS.USER_MISSIONS) {
+                const res = loadUserMissions({ autoRepair: false });
+                nextWarningsByKey[key] = res.warnings;
+                patch = { userMissions: res.data };
+            } else if (key === STORAGE_KEYS.CLEARED_MISSIONS) {
+                const res = loadClearedMissions({ autoRepair: false });
+                nextWarningsByKey[key] = res.warnings;
+                patch = { clearedMissionIds: res.data };
+            }
+
+            if (!patch) return;
+            const nextLoadWarnings = flattenLoadWarnings(nextWarningsByKey);
+            set({
+                ...patch,
+                loadWarningsByKey: nextWarningsByKey,
+                loadWarnings: nextLoadWarnings,
+                dataWarnings: buildDataWarnings(
+                    nextLoadWarnings,
+                    failedStorageKeys,
                 ),
             });
         },
@@ -255,13 +334,52 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
         },
 
         deleteUserMission: (id) => {
-            const { userMissions } = get();
+            const { userMissions, clearedMissionIds } = get();
             get().deselectMission(id);
             const updated = userMissions.filter((m) => m.id !== id);
             set({ userMissions: updated });
             recordStorageWriteResult(
                 STORAGE_KEYS.USER_MISSIONS,
                 saveUserMissions(updated),
+            );
+            if (clearedMissionIds.includes(id)) {
+                const updatedCleared = clearedMissionIds.filter(
+                    (missionId) => missionId !== id,
+                );
+                set({ clearedMissionIds: updatedCleared });
+                recordStorageWriteResult(
+                    STORAGE_KEYS.CLEARED_MISSIONS,
+                    saveClearedMissions(updatedCleared),
+                );
+            }
+        },
+
+        toggleMissionCleared: (missionId) => {
+            const { clearedMissionIds } = get();
+            const updated = toggleClearedMissionId(
+                clearedMissionIds,
+                missionId,
+            );
+            set({ clearedMissionIds: updated });
+            recordStorageWriteResult(
+                STORAGE_KEYS.CLEARED_MISSIONS,
+                saveClearedMissions(updated),
+            );
+        },
+
+        resetClearedByPeriod: (period) => {
+            const { clearedMissionIds } = get();
+            const allMissions = selectAllMissions(get());
+            const updated = resetClearedMissionIdsByPeriod(
+                clearedMissionIds,
+                allMissions,
+                period,
+            );
+            if (updated.length === clearedMissionIds.length) return;
+            set({ clearedMissionIds: updated });
+            recordStorageWriteResult(
+                STORAGE_KEYS.CLEARED_MISSIONS,
+                saveClearedMissions(updated),
             );
         },
 
@@ -295,12 +413,15 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
                 (k) =>
                     k !== STORAGE_KEYS.USER_CATEGORIES &&
                     k !== STORAGE_KEYS.USER_EQUIPMENTS &&
-                    k !== STORAGE_KEYS.USER_MISSIONS,
+                    k !== STORAGE_KEYS.USER_MISSIONS &&
+                    k !== STORAGE_KEYS.CLEARED_MISSIONS,
             );
             set({
                 userCategories: [],
                 userEquipments: [],
                 userMissions: [],
+                clearedMissionIds: [],
+                loadWarningsByKey: {},
                 loadWarnings: [],
                 failedStorageKeys: nextFailed,
                 dataWarnings: buildDataWarnings([], nextFailed),
@@ -316,6 +437,10 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
             recordStorageWriteResult(
                 STORAGE_KEYS.USER_MISSIONS,
                 saveUserMissions([]),
+            );
+            recordStorageWriteResult(
+                STORAGE_KEYS.CLEARED_MISSIONS,
+                saveClearedMissions([]),
             );
         },
     };
