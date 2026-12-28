@@ -4,13 +4,19 @@ import {
     calculateScrapComparison,
     calculateScrapOverview,
     classifyComparisonStatus,
-} from '../scrapCalculation';
+    evaluateMissionCompatibility,
+    sortMissionsByCompatibility,
+    toggleClearedMissionId,
+    resetClearedMissionIdsByPeriod,
+    type RequirementLookup,
+} from '../index';
 import {
     REQUIREMENT_KIND,
     SOURCE,
     type Mission,
     type Equipment,
     type Category,
+    type Period,
     type Requirement,
     type RequirementCategoryGroup,
 } from '../../schema';
@@ -91,6 +97,12 @@ const radarGroup: RequirementCategoryGroup = {
 };
 const groupMap = new Map([gunGroup, radarGroup].map((g) => [g.id, g]));
 
+const lookup: RequirementLookup = {
+    equipments: equipmentMap,
+    categories: categoryMap,
+    requirementCategoryGroups: groupMap,
+};
+
 const eq = (id: string, count: number): Requirement => ({
     kind: REQUIREMENT_KIND.EQUIPMENT,
     id,
@@ -107,27 +119,31 @@ const grp = (id: string, count: number): Requirement => ({
     count,
 });
 
-function makeMission(id: string, reqs: Requirement[]): Mission {
+function makeMission(
+    id: string,
+    reqs: Requirement[],
+    period: Period = 'Daily',
+): Mission {
     return {
         id,
         name: `任務${id}`,
-        period: 'Daily',
+        period,
         order: 0,
         reqs,
         source: SOURCE.MASTER,
     };
 }
 
-function calcList(missionReqs: Requirement[][], groups = groupMap) {
+function calcList(
+    missionReqs: Requirement[][],
+    groups: ReadonlyMap<string, RequirementCategoryGroup> = groupMap,
+) {
     const missions = missionReqs.map((reqs, i) => makeMission(`m${i}`, reqs));
     const selected = missions.map((m) => ({ missionId: m.id }));
-    return calculateScrapList(
-        selected,
-        missions,
-        equipmentMap,
-        categoryMap,
-        groups,
-    );
+    return calculateScrapList(selected, missions, {
+        ...lookup,
+        requirementCategoryGroups: groups,
+    });
 }
 
 function calcComp(baseReqs: Requirement[], auxReqs: Requirement[]) {
@@ -141,9 +157,7 @@ function calcComp(baseReqs: Requirement[], auxReqs: Requirement[]) {
             auxiliaryMissions: [{ missionId: 'aux' }],
         },
         missions,
-        equipmentMap,
-        categoryMap,
-        groupMap,
+        lookup,
     );
 }
 
@@ -253,9 +267,7 @@ describe('calculateScrapList', () => {
         const { scrapList, warnings } = calculateScrapList(
             [{ missionId: 'ms_missing' }, { missionId: 'valid' }],
             [mission],
-            equipmentMap,
-            categoryMap,
-            groupMap,
+            lookup,
         );
 
         expect(scrapList).toHaveLength(1);
@@ -400,18 +412,14 @@ describe('calculateScrapOverview', () => {
         const empty = calculateScrapOverview(
             { baseMission: null, auxiliaryMissions: [] },
             missions,
-            equipmentMap,
-            categoryMap,
-            groupMap,
+            lookup,
         );
         expect(empty).toEqual({ scrapList: [], comparison: [], warnings: [] });
 
         const auxOnly = calculateScrapOverview(
             { baseMission: null, auxiliaryMissions: [{ missionId: 'aux' }] },
             missions,
-            equipmentMap,
-            categoryMap,
-            groupMap,
+            lookup,
         );
         expect(auxOnly.comparison).toEqual([]);
         expect(auxOnly.scrapList).toHaveLength(1);
@@ -427,9 +435,7 @@ describe('calculateScrapOverview', () => {
                 auxiliaryMissions: [{ missionId: 'aux' }, { missionId: 'aux' }],
             },
             missions,
-            equipmentMap,
-            categoryMap,
-            groupMap,
+            lookup,
         );
         expect(withBase.scrapList).toHaveLength(2);
         expect(
@@ -458,5 +464,241 @@ describe('calculateScrapOverview', () => {
         expect(withBase.warnings.map((w) => w.missionId)).toEqual(
             expect.arrayContaining(['base', 'aux']),
         );
+    });
+});
+
+describe('evaluateMissionCompatibility', () => {
+    const base = makeMission('base', [eq(eq1.id, 3), cat(catGun.id, 4)]);
+    const aux1 = makeMission('aux1', [eq(eqRadarLarge.id, 2)]);
+    const aux2 = makeMission('aux2', [eq(eq2.id, 1)]);
+    const freeRide = makeMission('free', [cat(catGun.id, 2)]);
+    const partial = makeMission('partial', [
+        grp(radarGroup.id, 3),
+        eq(eqRadarLarge.id, 1),
+    ]);
+    const unrelated = makeMission('unrelated', [cat(catTorpedo.id, 4)]);
+    const cleared = makeMission('cleared', [cat(catGun.id, 1)]);
+    const allMissions = [
+        base,
+        aux1,
+        aux2,
+        freeRide,
+        partial,
+        unrelated,
+        cleared,
+    ];
+
+    it('0件選択時は空Mapを返す', () => {
+        const result = evaluateMissionCompatibility(
+            { baseMission: null, auxiliaryMissions: [] },
+            allMissions,
+            allMissions,
+            lookup,
+        );
+        expect(result.size).toBe(0);
+    });
+
+    it('ベース未指定・補助任務のみ選択時かつexcludedMissionIds省略時も算出できる', () => {
+        const result = evaluateMissionCompatibility(
+            { baseMission: null, auxiliaryMissions: [{ missionId: 'aux1' }] },
+            [aux1, partial, cleared],
+            allMissions,
+            lookup,
+        );
+
+        expect(result.has('aux1')).toBe(false);
+        expect(result.has('cleared')).toBe(true);
+        expect(result.get('partial')).toEqual({
+            missionId: 'partial',
+            additionalScrapCount: 1,
+            savedScrapCount: 2,
+            standaloneScrapCount: 3,
+        });
+    });
+
+    it('選択済み複数任務と除外対象を除き、部分集合の候補に対して包含解決込みの差分を返す', () => {
+        const selected = {
+            baseMission: { missionId: 'base' },
+            auxiliaryMissions: [{ missionId: 'aux1' }, { missionId: 'aux2' }],
+        };
+        const candidateSubset = [aux2, freeRide, partial, unrelated, cleared];
+        const result = evaluateMissionCompatibility(
+            selected,
+            candidateSubset,
+            allMissions,
+            lookup,
+            new Set(['cleared']),
+        );
+
+        expect(result.has('base')).toBe(false);
+        expect(result.has('aux1')).toBe(false);
+        expect(result.has('aux2')).toBe(false);
+        expect(result.has('cleared')).toBe(false);
+        expect(result.size).toBe(3);
+
+        const baseTotal = calculateScrapList(
+            [
+                { missionId: 'base' },
+                { missionId: 'aux1' },
+                { missionId: 'aux2' },
+            ],
+            allMissions,
+            lookup,
+        ).scrapList.reduce((sum, item) => sum + item.count, 0);
+
+        for (const candidate of [freeRide, partial, unrelated]) {
+            const combinedTotal = calculateScrapList(
+                [
+                    { missionId: 'base' },
+                    { missionId: 'aux1' },
+                    { missionId: 'aux2' },
+                    { missionId: candidate.id },
+                ],
+                allMissions,
+                lookup,
+            ).scrapList.reduce((sum, item) => sum + item.count, 0);
+            expect(result.get(candidate.id)?.additionalScrapCount).toBe(
+                combinedTotal - baseTotal,
+            );
+        }
+
+        expect(result.get('free')).toEqual({
+            missionId: 'free',
+            additionalScrapCount: 0,
+            savedScrapCount: 2,
+            standaloneScrapCount: 2,
+        });
+        expect(result.get('partial')).toEqual({
+            missionId: 'partial',
+            additionalScrapCount: 1,
+            savedScrapCount: 2,
+            standaloneScrapCount: 3,
+        });
+        expect(result.get('unrelated')).toEqual({
+            missionId: 'unrelated',
+            additionalScrapCount: 4,
+            savedScrapCount: 0,
+            standaloneScrapCount: 4,
+        });
+    });
+});
+
+describe('sortMissionsByCompatibility', () => {
+    const missions = [
+        makeMission('excluded', [cat(catGun.id, 1)]),
+        makeMission('selected', [eq(eq1.id, 3)]),
+        makeMission('noSaveHigh', [cat(catTorpedo.id, 5)]),
+        makeMission('saveMoreAdditional', [cat(catGun.id, 6)]),
+        makeMission('saveLow', [cat(catGun.id, 2)]),
+        makeMission('saveHigh', [cat(catGun.id, 3)]),
+        makeMission('noSaveLow', [cat(catTorpedo.id, 2)]),
+    ];
+
+    it('compatibilityMapが空なら元配列を変更せず入力順を返す', () => {
+        const sorted = sortMissionsByCompatibility(
+            missions,
+            new Map(),
+            new Set(['selected']),
+        );
+        expect(sorted).not.toBe(missions);
+        expect(sorted.map((m) => m.id)).toEqual(missions.map((m) => m.id));
+    });
+
+    it('節約あり（追加昇順→節約降順）→節約なし（追加昇順）→選択済み→対象外の順に並べ、元配列を変更しない', () => {
+        const originalIds = missions.map((m) => m.id);
+        const compatibilityMap = new Map([
+            [
+                'noSaveHigh',
+                {
+                    missionId: 'noSaveHigh',
+                    additionalScrapCount: 5,
+                    savedScrapCount: 0,
+                    standaloneScrapCount: 5,
+                },
+            ],
+            [
+                'saveMoreAdditional',
+                {
+                    missionId: 'saveMoreAdditional',
+                    additionalScrapCount: 1,
+                    savedScrapCount: 5,
+                    standaloneScrapCount: 6,
+                },
+            ],
+            [
+                'saveLow',
+                {
+                    missionId: 'saveLow',
+                    additionalScrapCount: 0,
+                    savedScrapCount: 2,
+                    standaloneScrapCount: 2,
+                },
+            ],
+            [
+                'saveHigh',
+                {
+                    missionId: 'saveHigh',
+                    additionalScrapCount: 0,
+                    savedScrapCount: 3,
+                    standaloneScrapCount: 3,
+                },
+            ],
+            [
+                'noSaveLow',
+                {
+                    missionId: 'noSaveLow',
+                    additionalScrapCount: 2,
+                    savedScrapCount: 0,
+                    standaloneScrapCount: 2,
+                },
+            ],
+        ]);
+
+        const sorted = sortMissionsByCompatibility(
+            missions,
+            compatibilityMap,
+            new Set(['selected']),
+        );
+        expect(sorted).not.toBe(missions);
+        expect(missions.map((m) => m.id)).toEqual(originalIds);
+        expect(sorted.map((m) => m.id)).toEqual([
+            'saveHigh',
+            'saveLow',
+            'saveMoreAdditional',
+            'noSaveLow',
+            'noSaveHigh',
+            'selected',
+            'excluded',
+        ]);
+    });
+});
+
+describe('cleared mission helpers', () => {
+    it('toggleClearedMissionIdは元配列を変更せず追加と解除を切り替える', () => {
+        const initial = ['m1'];
+        const added = toggleClearedMissionId(initial, 'm2');
+        expect(initial).toEqual(['m1']);
+        expect(added).toEqual(['m1', 'm2']);
+
+        const removed = toggleClearedMissionId(added, 'm1');
+        expect(added).toEqual(['m1', 'm2']);
+        expect(removed).toEqual(['m2']);
+    });
+
+    it('resetClearedMissionIdsByPeriodは指定周期のIDのみ除外し他周期と未登録IDを残す', () => {
+        const allMissions = [
+            makeMission('d1', [cat(catGun.id, 1)], 'Daily'),
+            makeMission('w1', [cat(catGun.id, 1)], 'Weekly'),
+            makeMission('d2', [cat(catGun.id, 1)], 'Daily'),
+        ];
+        const initial = ['d1', 'w1', 'd2', 'orphan'];
+
+        expect(
+            resetClearedMissionIdsByPeriod(initial, allMissions, 'Daily'),
+        ).toEqual(['w1', 'orphan']);
+        expect(
+            resetClearedMissionIdsByPeriod(initial, allMissions, 'Weekly'),
+        ).toEqual(['d1', 'd2', 'orphan']);
+        expect(initial).toEqual(['d1', 'w1', 'd2', 'orphan']);
     });
 });
