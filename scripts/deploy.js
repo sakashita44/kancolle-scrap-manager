@@ -56,7 +56,8 @@ function getCurrentBranch() {
  */
 function hasUncommittedChanges() {
   try {
-    const output = execSync('git status --porcelain', { encoding: 'utf8' }).trim()
+    // --untracked-files=all は Git の個人設定に依存せず未追跡ファイルを検出する指定
+    const output = execSync('git status --porcelain --untracked-files=all', { encoding: 'utf8' }).trim()
     return output.length > 0
   } catch (error) {
     console.error('❌ Git状態の確認に失敗しました')
