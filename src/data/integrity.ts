@@ -6,6 +6,8 @@
  * ビルド前・テスト時に検出するために用いる。
  */
 
+import { REQUIREMENT_KIND, type RequirementKind } from '../schema';
+
 interface CategoryEntry {
     id: string;
 }
@@ -16,7 +18,7 @@ interface EquipmentEntry {
 }
 
 interface RequirementEntry {
-    kind: 'equipment' | 'category' | 'categoryGroup';
+    kind: RequirementKind;
     id: string;
 }
 
@@ -98,9 +100,9 @@ export function validateMasterDataIntegrity(data: MasterData): string[] {
     for (const mission of missions) {
         for (const req of mission.reqs) {
             const target =
-                req.kind === 'equipment'
+                req.kind === REQUIREMENT_KIND.EQUIPMENT
                     ? { set: equipmentIds, label: '装備' }
-                    : req.kind === 'category'
+                    : req.kind === REQUIREMENT_KIND.CATEGORY
                       ? { set: categoryIds, label: 'カテゴリ' }
                       : { set: groupIds, label: '要求カテゴリグループ' };
             if (!target.set.has(req.id)) {

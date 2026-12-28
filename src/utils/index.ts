@@ -1,5 +1,13 @@
 export { cn } from './cn';
-export { getRequirementDisplayName } from './displayUtils';
+export {
+    encodeRequirementKey,
+    decodeRequirementKey,
+    getRequirementDisplayName,
+    formatRequirementLabel,
+    formatRequirementWithCount,
+    buildCategoryDeletionMessage,
+    getAppBaseUrl,
+} from './displayUtils';
 export {
     groupScrapListByCategory,
     type ScrapCategorySection,

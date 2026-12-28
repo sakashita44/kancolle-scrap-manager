@@ -1,8 +1,10 @@
 export {
+    APP_META,
+    FILTER_ALL,
+    SELECTION_QUERY_PARAMS,
     SCHEMA_VERSION,
     PERIOD,
     type Period,
-    PERIOD_VALUES,
     PERIOD_ORDER,
     REQUIREMENT_KIND,
     type RequirementKind,

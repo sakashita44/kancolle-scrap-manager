@@ -1,33 +1,28 @@
+import { useEffect, useRef } from 'react';
 import {
     Anchor,
     Settings,
-    Download,
-    Upload,
+    AlertTriangle,
     Info,
     ExternalLink,
-    AlertTriangle,
 } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { APP_META } from '../schema';
 import { useToggle } from '../hooks';
+import { getAppBaseUrl } from '../utils';
 
 interface HeaderProps {
     onAboutOpen: () => void;
-    onExport: () => void;
-    onImport: () => void;
     onDataReset: () => void;
 }
 
-export default function Header({
-    onAboutOpen,
-    onExport,
-    onImport,
-    onDataReset,
-}: HeaderProps) {
-    const [isMenuOpen, { toggle, setFalse }] = useToggle(false);
+export default function Header({ onAboutOpen, onDataReset }: HeaderProps) {
+    const [isMenuOpen, { toggle, setFalse: closeMenu }] = useToggle(false);
     const menuRef = useRef<HTMLDivElement>(null);
     const buttonRef = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
+        if (!isMenuOpen) return;
+
         const handleClickOutside = (event: MouseEvent) => {
             if (
                 menuRef.current &&
@@ -35,40 +30,35 @@ export default function Header({
                 buttonRef.current &&
                 !buttonRef.current.contains(event.target as Node)
             ) {
-                setFalse();
+                closeMenu();
             }
         };
+
         const handleEscape = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') setFalse();
+            if (event.key === 'Escape') {
+                closeMenu();
+            }
         };
-        if (isMenuOpen) {
-            document.addEventListener('mousedown', handleClickOutside);
-            document.addEventListener('keydown', handleEscape);
-        }
+
+        document.addEventListener('mousedown', handleClickOutside);
+        document.addEventListener('keydown', handleEscape);
         return () => {
             document.removeEventListener('mousedown', handleClickOutside);
             document.removeEventListener('keydown', handleEscape);
         };
-    }, [isMenuOpen, setFalse]);
+    }, [isMenuOpen, closeMenu]);
 
     const handleMenuItemClick = (action: () => void) => {
-        setFalse();
+        closeMenu();
         action();
     };
 
     const handleGitHubClick = () => {
-        window.open(
-            'https://github.com/sakashita44/kancolle-scrap-manager',
-            '_blank',
-            'noopener,noreferrer',
-        );
+        window.open(APP_META.REPOSITORY_URL, '_blank', 'noopener,noreferrer');
     };
 
     const handleLlmsTxtClick = () => {
-        const llmsTxtUrl = new URL(
-            'llms.txt',
-            new URL(import.meta.env.BASE_URL, window.location.origin),
-        ).toString();
+        const llmsTxtUrl = new URL('llms.txt', getAppBaseUrl()).toString();
         window.open(llmsTxtUrl, '_blank', 'noopener,noreferrer');
     };
 
@@ -77,12 +67,11 @@ export default function Header({
             <div className="max-w-3xl mx-auto flex justify-between items-center">
                 <div className="flex items-center gap-2">
                     <Anchor className="w-6 h-6 text-teal-400" />
-                    <h1 className="font-bold text-lg">
-                        工廠任務廃棄マネージャー
-                    </h1>
+                    <h1 className="font-bold text-lg">{APP_META.SHORT_NAME}</h1>
                 </div>
                 <div className="relative">
                     <button
+                        type="button"
                         ref={buttonRef}
                         onClick={toggle}
                         className="p-2 rounded-full hover:bg-slate-700 transition-colors"
@@ -97,24 +86,7 @@ export default function Header({
                         >
                             <div className="py-1">
                                 <button
-                                    onClick={() =>
-                                        handleMenuItemClick(onExport)
-                                    }
-                                    className="w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2"
-                                >
-                                    <Download className="w-4 h-4" />
-                                    エクスポート（WIP）
-                                </button>
-                                <button
-                                    onClick={() =>
-                                        handleMenuItemClick(onImport)
-                                    }
-                                    className="w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2"
-                                >
-                                    <Upload className="w-4 h-4" />
-                                    インポート（WIP）
-                                </button>
-                                <button
+                                    type="button"
                                     onClick={() =>
                                         handleMenuItemClick(onDataReset)
                                     }
@@ -127,6 +99,7 @@ export default function Header({
                             <div className="border-t border-slate-200" />
                             <div className="py-1">
                                 <button
+                                    type="button"
                                     onClick={() =>
                                         handleMenuItemClick(onAboutOpen)
                                     }
@@ -139,6 +112,7 @@ export default function Header({
                             <div className="border-t border-slate-200" />
                             <div className="py-1">
                                 <button
+                                    type="button"
                                     onClick={() =>
                                         handleMenuItemClick(handleLlmsTxtClick)
                                     }
@@ -148,6 +122,7 @@ export default function Header({
                                     AI向けデータ (llms.txt)
                                 </button>
                                 <button
+                                    type="button"
                                     onClick={() =>
                                         handleMenuItemClick(handleGitHubClick)
                                     }

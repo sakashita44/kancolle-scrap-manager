@@ -1,10 +1,12 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus, ChevronDown } from 'lucide-react';
 import {
     equipmentFormSchema,
     categoryFormSchema,
+    type Category,
+    type Equipment,
     type EquipmentFormValues,
     type CategoryFormValues,
 } from '../../schema';
@@ -23,6 +25,136 @@ interface EquipmentManagerProps {
     onDeleteCategory: (categoryId: string) => void;
 }
 
+function EquipmentAddForm({
+    categories,
+    equipments,
+    onAdd,
+}: {
+    categories: Category[];
+    equipments: Equipment[];
+    onAdd: (name: string, categoryId: string) => void;
+}) {
+    const {
+        register,
+        handleSubmit,
+        watch,
+        reset,
+        formState: { errors },
+    } = useForm<EquipmentFormValues>({
+        resolver: zodResolver(equipmentFormSchema),
+        mode: 'onChange',
+        defaultValues: { name: '', categoryId: categories[0]?.id || '' },
+    });
+
+    const watchedName = watch('name') || '';
+
+    const nameDuplicateError = useMemo(() => {
+        const trimmed = watchedName.trim();
+        if (!trimmed) return null;
+        return equipments.some((e) => e.name === trimmed)
+            ? '同じ名前の装備が既に存在します'
+            : null;
+    }, [watchedName, equipments]);
+
+    const isFormValid =
+        Object.keys(errors).length === 0 &&
+        !nameDuplicateError &&
+        watchedName.trim() !== '';
+
+    const onSubmit = (data: EquipmentFormValues) => {
+        if (nameDuplicateError) return;
+        onAdd(data.name, data.categoryId);
+        reset({ name: '', categoryId: data.categoryId });
+    };
+
+    return (
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <EquipmentForm
+                register={register}
+                watchedName={watchedName}
+                nameError={errors.name?.message || nameDuplicateError}
+                categoryError={errors.categoryId?.message}
+                categories={categories}
+            />
+            <button
+                type="submit"
+                disabled={!isFormValid}
+                className={cn(
+                    'w-full py-2 rounded-lg font-bold text-sm transition-colors',
+                    isFormValid
+                        ? 'bg-teal-600 text-white hover:bg-teal-700'
+                        : 'bg-slate-200 text-slate-400 cursor-not-allowed',
+                )}
+            >
+                リストに追加
+            </button>
+        </form>
+    );
+}
+
+function CategoryAddForm({
+    categories,
+    onAdd,
+}: {
+    categories: Category[];
+    onAdd: (name: string) => void;
+}) {
+    const {
+        register,
+        handleSubmit,
+        watch,
+        reset,
+        formState: { errors },
+    } = useForm<CategoryFormValues>({
+        resolver: zodResolver(categoryFormSchema),
+        mode: 'onChange',
+        defaultValues: { name: '' },
+    });
+
+    const watchedName = watch('name') || '';
+
+    const nameDuplicateError = useMemo(() => {
+        const trimmed = watchedName.trim();
+        if (!trimmed) return null;
+        return categories.some((c) => c.name === trimmed)
+            ? '同じ名前のカテゴリが既に存在します'
+            : null;
+    }, [watchedName, categories]);
+
+    const isFormValid =
+        Object.keys(errors).length === 0 &&
+        !nameDuplicateError &&
+        watchedName.trim() !== '';
+
+    const onSubmit = (data: CategoryFormValues) => {
+        if (nameDuplicateError) return;
+        onAdd(data.name);
+        reset({ name: '' });
+    };
+
+    return (
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <CategoryForm
+                register={register}
+                watchedName={watchedName}
+                nameError={errors.name?.message || nameDuplicateError}
+            />
+            <button
+                type="submit"
+                disabled={!isFormValid}
+                className={cn(
+                    'w-full py-2 rounded-lg font-bold text-sm transition-colors',
+                    isFormValid
+                        ? 'bg-teal-600 text-white hover:bg-teal-700'
+                        : 'bg-slate-200 text-slate-400 cursor-not-allowed',
+                )}
+            >
+                カテゴリを追加
+            </button>
+        </form>
+    );
+}
+
 export default function EquipmentManager({
     onDeleteEquipment,
     onDeleteCategory,
@@ -38,68 +170,6 @@ export default function EquipmentManager({
     const [isAddFormExpanded, setIsAddFormExpanded] = useState(true);
 
     const isEquipmentMode = mode === 'equipment';
-
-    // react-hook-form（モードでスキーマ切り替え）
-    const {
-        register,
-        handleSubmit,
-        watch,
-        reset,
-        formState: { errors },
-    } = useForm<EquipmentFormValues | CategoryFormValues>({
-        resolver: zodResolver(
-            isEquipmentMode ? equipmentFormSchema : categoryFormSchema,
-        ),
-        mode: 'onChange',
-        defaultValues: isEquipmentMode
-            ? { name: '', categoryId: categories[0]?.id || '' }
-            : { name: '' },
-    });
-
-    useEffect(() => {
-        reset(
-            isEquipmentMode
-                ? { name: '', categoryId: categories[0]?.id || '' }
-                : { name: '' },
-        );
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [mode, reset]);
-
-    const watchedValues = watch();
-
-    // 名前の重複チェック
-    const nameDuplicateError = useMemo(() => {
-        const name = watchedValues.name;
-        if (!name || name.trim() === '') return null;
-
-        if (isEquipmentMode) {
-            const isDuplicate = equipments.some((e) => e.name === name.trim());
-            return isDuplicate ? '同じ名前の装備が既に存在します' : null;
-        } else {
-            const isDuplicate = categories.some((c) => c.name === name.trim());
-            return isDuplicate ? '同じ名前のカテゴリが既に存在します' : null;
-        }
-    }, [watchedValues.name, isEquipmentMode, equipments, categories]);
-
-    const hasZodErrors = Object.keys(errors).length > 0;
-    const isFormValid =
-        !hasZodErrors &&
-        !nameDuplicateError &&
-        watchedValues.name?.trim() !== '';
-
-    const onSubmit = (data: EquipmentFormValues | CategoryFormValues) => {
-        if (nameDuplicateError) return;
-
-        if (isEquipmentMode && 'categoryId' in data) {
-            addUserEquipment(data.name, data.categoryId);
-            reset({ name: '', categoryId: data.categoryId });
-        } else {
-            addUserCategory(data.name);
-            reset({ name: '' });
-        }
-    };
-
-    const nameError = errors.name?.message || nameDuplicateError;
 
     return (
         <div className="space-y-6">
@@ -119,93 +189,52 @@ export default function EquipmentManager({
                         )}
                     />
                 </button>
-                {isAddFormExpanded && (
-                    <form
-                        onSubmit={handleSubmit(onSubmit)}
-                        className="space-y-4"
-                    >
-                        <fieldset>
-                            <legend className="block text-xs font-medium text-slate-500 mb-2">
-                                追加モード
-                            </legend>
-                            <div className="flex gap-4">
-                                <label className="flex items-center cursor-pointer">
-                                    <input
-                                        type="radio"
-                                        name="mode"
-                                        value="equipment"
-                                        checked={isEquipmentMode}
-                                        onChange={() => setMode('equipment')}
-                                        className="mr-2"
-                                    />
-                                    <span className="text-sm">装備を追加</span>
-                                </label>
-                                <label className="flex items-center cursor-pointer">
-                                    <input
-                                        type="radio"
-                                        name="mode"
-                                        value="category"
-                                        checked={!isEquipmentMode}
-                                        onChange={() => setMode('category')}
-                                        className="mr-2"
-                                    />
-                                    <span className="text-sm">
-                                        カテゴリを追加
-                                    </span>
-                                </label>
-                            </div>
-                        </fieldset>
+                <div
+                    className={cn('space-y-4', !isAddFormExpanded && 'hidden')}
+                >
+                    <fieldset>
+                        <legend className="block text-xs font-medium text-slate-500 mb-2">
+                            追加モード
+                        </legend>
+                        <div className="flex gap-4">
+                            <label className="flex items-center cursor-pointer">
+                                <input
+                                    type="radio"
+                                    name="mode"
+                                    value="equipment"
+                                    checked={isEquipmentMode}
+                                    onChange={() => setMode('equipment')}
+                                    className="mr-2"
+                                />
+                                <span className="text-sm">装備を追加</span>
+                            </label>
+                            <label className="flex items-center cursor-pointer">
+                                <input
+                                    type="radio"
+                                    name="mode"
+                                    value="category"
+                                    checked={!isEquipmentMode}
+                                    onChange={() => setMode('category')}
+                                    className="mr-2"
+                                />
+                                <span className="text-sm">カテゴリを追加</span>
+                            </label>
+                        </div>
+                    </fieldset>
 
-                        {isEquipmentMode ? (
-                            <EquipmentForm
-                                register={
-                                    register as unknown as Parameters<
-                                        typeof EquipmentForm
-                                    >[0]['register']
-                                }
-                                watchedName={watchedValues.name || ''}
-                                nameError={nameError}
-                                categoryError={
-                                    'categoryId' in errors
-                                        ? (
-                                              errors as {
-                                                  categoryId?: {
-                                                      message?: string;
-                                                  };
-                                              }
-                                          ).categoryId?.message
-                                        : undefined
-                                }
-                                categories={categories}
-                            />
-                        ) : (
-                            <CategoryForm
-                                register={
-                                    register as unknown as Parameters<
-                                        typeof CategoryForm
-                                    >[0]['register']
-                                }
-                                watchedName={watchedValues.name || ''}
-                                nameError={nameError}
-                            />
-                        )}
-
-                        <button
-                            type="submit"
-                            disabled={!isFormValid}
-                            className={cn(
-                                'w-full py-2 rounded-lg font-bold text-sm transition-colors',
-                                isFormValid
-                                    ? 'bg-teal-600 text-white hover:bg-teal-700'
-                                    : 'bg-slate-200 text-slate-400 cursor-not-allowed',
-                            )}
-                        >
-                            {isEquipmentMode
-                                ? 'リストに追加'
-                                : 'カテゴリを追加'}
-                        </button>
-                    </form>
-                )}
+                    {isEquipmentMode ? (
+                        <EquipmentAddForm
+                            categories={categories}
+                            equipments={equipments}
+                            onAdd={addUserEquipment}
+                        />
+                    ) : (
+                        <CategoryAddForm
+                            categories={categories}
+                            onAdd={addUserCategory}
+                        />
+                    )}
+                </div>
             </div>
 
             <EquipmentList

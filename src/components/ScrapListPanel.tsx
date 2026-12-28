@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import {
     Trash2,
     ChevronUp,
@@ -9,9 +9,13 @@ import {
     AlertTriangle,
     Copy,
 } from 'lucide-react';
-import { groupScrapListByCategory, cn } from '../utils';
-import { useToggle } from '../hooks';
-import type { ScrapListItem, ComparisonItem } from '../domain';
+import { groupScrapListByCategory, formatRequirementLabel, cn } from '../utils';
+import { useToggle, useCopyFeedback } from '../hooks';
+import {
+    classifyComparisonStatus,
+    type ScrapListItem,
+    type ComparisonItem,
+} from '../domain';
 
 interface ScrapListPanelProps {
     scrapList: ScrapListItem[];
@@ -29,29 +33,8 @@ export default function ScrapListPanel({
 }: ScrapListPanelProps) {
     const [isOpen, { toggle }] = useToggle(true);
     const [isComparisonOpen, { toggle: toggleComparison }] = useToggle(true);
-    const [copied, setCopied] = useState(false);
-    const copiedTimerRef = useRef<number | null>(null);
-
-    useEffect(() => {
-        return () => {
-            if (copiedTimerRef.current !== null) {
-                window.clearTimeout(copiedTimerRef.current);
-            }
-        };
-    }, []);
-
-    const handleCopyJsonClick = async () => {
-        const ok = await onCopyJson();
-        if (!ok) return;
-        setCopied(true);
-        if (copiedTimerRef.current !== null) {
-            window.clearTimeout(copiedTimerRef.current);
-        }
-        copiedTimerRef.current = window.setTimeout(() => {
-            setCopied(false);
-            copiedTimerRef.current = null;
-        }, 2000);
-    };
+    const { copied, handleCopy: handleCopyJsonClick } =
+        useCopyFeedback(onCopyJson);
 
     const categoryGroups = useMemo(
         () => groupScrapListByCategory(scrapList),
@@ -59,14 +42,17 @@ export default function ScrapListPanel({
     );
 
     const comparisonSummary = useMemo(() => {
-        const insufficient = comparison.filter(
-            (i) => i.status === 'insufficient',
-        ).length;
-        const exact = comparison.filter((i) => i.difference === 0).length;
-        const surplus = comparison.filter(
-            (i) => i.difference > 0 && i.status !== 'excess',
-        ).length;
-        const excess = comparison.filter((i) => i.status === 'excess').length;
+        let insufficient = 0;
+        let exact = 0;
+        let surplus = 0;
+        let excess = 0;
+        for (const item of comparison) {
+            const status = classifyComparisonStatus(item);
+            if (status === 'insufficient') insufficient += 1;
+            else if (status === 'exact') exact += 1;
+            else if (status === 'surplus') surplus += 1;
+            else excess += 1;
+        }
         return { insufficient, exact, surplus, excess };
     }, [comparison]);
 
@@ -237,11 +223,16 @@ export default function ScrapListPanel({
                         <div className="px-3 pb-3">
                             <ul className="border-t border-amber-200">
                                 {comparison.map((item, index) => {
+                                    const displayStatus =
+                                        classifyComparisonStatus(item);
                                     const isInsufficient =
-                                        item.status === 'insufficient';
-                                    const isSufficient = item.difference === 0;
-                                    const isNotRequiredByBase =
-                                        item.baseCount === 0;
+                                        displayStatus === 'insufficient';
+                                    const isExact = displayStatus === 'exact';
+                                    const isExcess = displayStatus === 'excess';
+                                    const displayName = formatRequirementLabel(
+                                        item.name,
+                                        item.targetKind,
+                                    );
 
                                     return (
                                         <li
@@ -249,11 +240,11 @@ export default function ScrapListPanel({
                                             className="border-b border-amber-200/70 py-1"
                                         >
                                             <div className="flex items-baseline gap-1.5">
-                                                {isNotRequiredByBase ? (
+                                                {isExcess ? (
                                                     <TrendingUp className="w-3.5 h-3.5 flex-none text-slate-400 self-center" />
                                                 ) : isInsufficient ? (
                                                     <TrendingDown className="w-3.5 h-3.5 flex-none text-red-600 self-center" />
-                                                ) : isSufficient ? (
+                                                ) : isExact ? (
                                                     <Check className="w-3.5 h-3.5 flex-none text-green-600 self-center" />
                                                 ) : (
                                                     <TrendingUp className="w-3.5 h-3.5 flex-none text-blue-600 self-center" />
@@ -261,34 +252,30 @@ export default function ScrapListPanel({
                                                 <span
                                                     className={cn(
                                                         'text-sm font-semibold truncate',
-                                                        isNotRequiredByBase
+                                                        isExcess
                                                             ? 'text-slate-500'
                                                             : 'text-slate-700',
                                                     )}
                                                 >
-                                                    {item.name}
+                                                    {displayName}
                                                 </span>
                                                 <span
                                                     className={cn(
                                                         'ml-auto flex-none text-xs font-bold tabular-nums',
-                                                        isNotRequiredByBase &&
+                                                        isExcess &&
                                                             'text-slate-500',
-                                                        !isNotRequiredByBase &&
-                                                            isInsufficient &&
+                                                        isInsufficient &&
                                                             'text-red-700',
-                                                        !isNotRequiredByBase &&
-                                                            isSufficient &&
+                                                        isExact &&
                                                             'text-green-700',
-                                                        !isNotRequiredByBase &&
-                                                            !isInsufficient &&
-                                                            !isSufficient &&
+                                                        displayStatus ===
+                                                            'surplus' &&
                                                             'text-blue-700',
                                                     )}
                                                 >
                                                     {isInsufficient
                                                         ? `不足 ${item.difference}`
-                                                        : !isNotRequiredByBase &&
-                                                            isSufficient
+                                                        : isExact
                                                           ? '過不足なし'
                                                           : `余剰 ${item.difference > 0 ? '+' : ''}${item.difference}`}
                                                 </span>

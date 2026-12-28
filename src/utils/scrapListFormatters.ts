@@ -4,6 +4,7 @@
 
 import { REQUIREMENT_KIND } from '../schema';
 import type { ScrapListItem } from '../domain';
+import { encodeRequirementKey } from './displayUtils';
 
 export interface ScrapCategorySection {
     categoryName: string;
@@ -23,7 +24,7 @@ export function groupScrapListByCategory(
     for (const item of scrapList) {
         const groupKey =
             item.targetKind === REQUIREMENT_KIND.CATEGORY_GROUP
-                ? `${item.targetKind}:${item.targetId}`
+                ? encodeRequirementKey(item.targetKind, item.targetId)
                 : item.categoryName;
 
         if (!map.has(groupKey)) {

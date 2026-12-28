@@ -1,29 +1,30 @@
-import { useEffect, useMemo, useCallback, useState, useRef } from 'react';
+import { useMemo, useCallback } from 'react';
 import {
     useStore,
     selectAllMissions,
-    selectAllEquipments,
     selectCategoryMap,
     selectEquipmentMap,
     selectMissionMap,
     selectRequirementCategoryGroupMap,
 } from './store';
 import {
-    calculateScrapComparison,
-    calculateScrapList,
-    analyzeCategoryDeletionImpact,
-    buildCategoryDeletionMessage,
-    parseSelectionParams,
+    calculateScrapOverview,
     buildSelectionUrl,
+    matchesCategoryFilter,
 } from './domain';
-import { matchesCategoryFilter } from './domain/missionFilter';
 import {
+    FILTER_ALL,
+    NOTICE_TYPE_VALUES,
     type Mission,
     type MissionFormValues,
-    NOTICE_TYPE_VALUES,
 } from './schema';
-import { useStorageWatcher } from './hooks';
-import { buildScrapResultJson } from './utils';
+import {
+    useAppInitialization,
+    useConfirmActions,
+    useStorageWatcher,
+    useToast,
+} from './hooks';
+import { buildScrapResultJson, getAppBaseUrl } from './utils';
 import appNotices from './data/notices.json';
 import masterDataMetadata from './data/masterDataMetadata.json';
 import {
@@ -40,45 +41,27 @@ import {
     AboutModal,
 } from './components';
 
-// --- 確認ダイアログの設定 ---
-
-const CONFIRM_CONFIG: Record<string, { title: string; confirmText: string }> = {
-    deleteEquipment: { title: '装備の削除', confirmText: '削除' },
-    deleteCategory: { title: 'カテゴリの削除', confirmText: '削除' },
-    deleteMission: { title: '任務の削除', confirmText: '削除' },
-    resetData: { title: 'データの初期化', confirmText: '初期化' },
-};
-
-const DEFAULT_CONFIRM = { title: '確認', confirmText: '実行' };
-
-function getAppBaseUrl(): string {
-    return new URL(import.meta.env.BASE_URL, window.location.origin).toString();
-}
-
-function clearSelectionQueryParams(): void {
-    const url = new URL(window.location.href);
-    url.searchParams.delete('base');
-    url.searchParams.delete('aux');
-    const cleanUrl = `${url.pathname}${url.search}${url.hash}`;
-    window.history.replaceState(null, '', cleanUrl);
-}
+const CLIPBOARD_ERROR_MESSAGE = 'クリップボードへのコピーに失敗しました';
 
 export default function App() {
-    // --- ストア接続 ---
+    useAppInitialization();
+    useStorageWatcher();
 
-    const initData = useStore((s) => s.initData);
-    const initSelection = useStore((s) => s.initSelection);
-    const replaceSelection = useStore((s) => s.replaceSelection);
-    const setSelectionUrlWarnings = useStore((s) => s.setSelectionUrlWarnings);
-    const initAbout = useStore((s) => s.initAbout);
-    const initFilters = useStore((s) => s.initFilters);
-    const resetFilters = useStore((s) => s.resetFilters);
-    const initExpanded = useStore((s) => s.initExpanded);
+    const { toastMessage, showToast } = useToast();
+    const {
+        confirmDialog,
+        confirmConfig,
+        closeConfirmDialog,
+        requestDeleteEquipment,
+        requestDeleteCategory,
+        requestDeleteMission,
+        requestDataReset,
+        executeConfirmedAction,
+    } = useConfirmActions();
 
     const dataWarnings = useStore((s) => s.dataWarnings);
     const selectionUrlWarnings = useStore((s) => s.selectionUrlWarnings);
     const allMissions = useStore(selectAllMissions);
-    const allEquipments = useStore(selectAllEquipments);
     const categoryMap = useStore(selectCategoryMap);
     const equipmentMap = useStore(selectEquipmentMap);
     const missionMap = useStore(selectMissionMap);
@@ -91,8 +74,7 @@ export default function App() {
 
     const activeModal = useStore((s) => s.activeModal);
     const editingMission = useStore((s) => s.editingMission);
-    const confirmDialog = useStore((s) => s.confirmDialog);
-    const aboutShown = useStore((s) => s.aboutShown);
+    const isAboutOpen = useStore((s) => s.isAboutOpen);
     const filterPeriods = useStore((s) => s.filterPeriods);
     const filterCategories = useStore((s) => s.filterCategories);
     const filterText = useStore((s) => s.filterText);
@@ -100,111 +82,21 @@ export default function App() {
     const openEquipmentModal = useStore((s) => s.openEquipmentModal);
     const openMissionModal = useStore((s) => s.openMissionModal);
     const closeModal = useStore((s) => s.closeModal);
-    const openConfirmDialog = useStore((s) => s.openConfirmDialog);
-    const closeConfirmDialog = useStore((s) => s.closeConfirmDialog);
     const openAbout = useStore((s) => s.openAbout);
-    const markAboutShown = useStore((s) => s.markAboutShown);
+    const closeAbout = useStore((s) => s.closeAbout);
     const setFilterText = useStore((s) => s.setFilterText);
     const setFilterPeriods = useStore((s) => s.setFilterPeriods);
     const setFilterCategories = useStore((s) => s.setFilterCategories);
-
     const saveMission = useStore((s) => s.saveMission);
-    const deleteUserEquipment = useStore((s) => s.deleteUserEquipment);
-    const deleteUserMission = useStore((s) => s.deleteUserMission);
-    const deselectMission = useStore((s) => s.deselectMission);
-    const deleteCategoryWithDependents = useStore(
-        (s) => s.deleteCategoryWithDependents,
-    );
-    const resetAllUserData = useStore((s) => s.resetAllUserData);
-    const clearSelection = useStore((s) => s.clearSelection);
-
-    const [toastMessage, setToastMessage] = useState<string | null>(null);
-    const toastTimerRef = useRef<number | null>(null);
-
-    const showToast = useCallback((message: string) => {
-        setToastMessage(message);
-        if (toastTimerRef.current !== null) {
-            window.clearTimeout(toastTimerRef.current);
-        }
-        toastTimerRef.current = window.setTimeout(() => {
-            setToastMessage(null);
-            toastTimerRef.current = null;
-        }, 2500);
-    }, []);
-
-    useEffect(() => {
-        return () => {
-            if (toastTimerRef.current !== null) {
-                window.clearTimeout(toastTimerRef.current);
-            }
-        };
-    }, []);
-
-    // --- 初期化 ---
-
-    useEffect(() => {
-        initData();
-        const missionIds = new Set(
-            selectAllMissions(useStore.getState()).map((m) => m.id),
-        );
-
-        // React.StrictMode の開発時二重実行で、クエリ除去後の2回目に初期化が再実行されるのを防ぐ
-        if (!useStore.getState().selectionInitialized) {
-            const parsed = parseSelectionParams(
-                window.location.search,
-                missionIds,
-            );
-
-            if (parsed.hasParams) {
-                setSelectionUrlWarnings(parsed.warnings);
-                if (parsed.hasValidSelection) {
-                    const saved = replaceSelection(
-                        parsed.baseMission,
-                        parsed.auxiliaryMissions,
-                    );
-                    resetFilters();
-                    // SessionStorage への保存に失敗した場合は、リロード時に再復元できるよう URL クエリを残す
-                    if (saved) {
-                        clearSelectionQueryParams();
-                    }
-                } else {
-                    initSelection(missionIds);
-                    initFilters();
-                    clearSelectionQueryParams();
-                }
-            } else {
-                initSelection(missionIds);
-                initFilters();
-            }
-        }
-
-        initAbout();
-        initExpanded();
-    }, [
-        initData,
-        initSelection,
-        replaceSelection,
-        setSelectionUrlWarnings,
-        initAbout,
-        initFilters,
-        resetFilters,
-        initExpanded,
-    ]);
-
-    // --- 他タブでのLocalStorage変更を自動同期 ---
-
-    useStorageWatcher();
-
-    // --- 廃棄リスト計算 ---
 
     const selectedMissions = useMemo(
         () => ({ baseMission, auxiliaryMissions }),
         [baseMission, auxiliaryMissions],
     );
 
-    const comparisonResult = useMemo(
+    const overview = useMemo(
         () =>
-            calculateScrapComparison(
+            calculateScrapOverview(
                 selectedMissions,
                 allMissions,
                 equipmentMap,
@@ -220,34 +112,36 @@ export default function App() {
         ],
     );
 
-    // 全選択任務の統合廃棄リスト
-    const allScrapResult = useMemo(() => {
-        const allSelectedEntries = [];
-        if (baseMission) allSelectedEntries.push(baseMission);
-        allSelectedEntries.push(...auxiliaryMissions);
-        return calculateScrapList(
-            allSelectedEntries,
-            allMissions,
-            equipmentMap,
-            categoryMap,
-            requirementCategoryGroupMap,
-        );
-    }, [
-        baseMission,
-        auxiliaryMissions,
-        allMissions,
-        equipmentMap,
-        categoryMap,
-        requirementCategoryGroupMap,
-    ]);
+    const calcWarningMessages = useMemo(
+        () =>
+            overview.warnings.map((w) =>
+                w.missionName
+                    ? `「${w.missionName}」: ${w.message}`
+                    : w.message,
+            ),
+        [overview.warnings],
+    );
 
-    const allScrapList = allScrapResult.scrapList;
+    const getSelectionUrl = useCallback(
+        () => buildSelectionUrl(getAppBaseUrl(), selectedMissions),
+        [selectedMissions],
+    );
 
-    const getSelectionUrl = useCallback(() => {
-        return buildSelectionUrl(getAppBaseUrl(), selectedMissions);
-    }, [selectedMissions]);
+    const copyToClipboard = useCallback(
+        async (text: string): Promise<boolean> => {
+            if (!text) return false;
+            try {
+                await navigator.clipboard.writeText(text);
+                return true;
+            } catch {
+                showToast(CLIPBOARD_ERROR_MESSAGE);
+                return false;
+            }
+        },
+        [showToast],
+    );
 
-    const handleCopyResultJson = useCallback(async (): Promise<boolean> => {
+    const handleCopyResultJson = useCallback(() => {
         const json = buildScrapResultJson({
             appVersion: __APP_VERSION__,
             masterDataUpdatedAt: masterDataMetadata.updatedAt,
@@ -258,20 +152,11 @@ export default function App() {
             equipmentMap,
             categoryMap,
             requirementCategoryGroupMap,
-            scrapList: allScrapList,
-            comparison: comparisonResult.comparison,
-            warnings: [
-                ...allScrapResult.warnings,
-                ...comparisonResult.warnings,
-            ],
+            scrapList: overview.scrapList,
+            comparison: overview.comparison,
+            warnings: overview.warnings,
         });
-        try {
-            await navigator.clipboard.writeText(json);
-            return true;
-        } catch {
-            showToast('クリップボードへのコピーに失敗しました');
-            return false;
-        }
+        return copyToClipboard(json);
     }, [
         getSelectionUrl,
         baseMission,
@@ -280,25 +165,14 @@ export default function App() {
         equipmentMap,
         categoryMap,
         requirementCategoryGroupMap,
-        allScrapList,
-        comparisonResult,
-        allScrapResult.warnings,
-        showToast,
+        overview,
+        copyToClipboard,
     ]);
 
-    const handleCopySelectionUrl = useCallback(async (): Promise<boolean> => {
-        const url = getSelectionUrl();
-        if (!url) return false;
-        try {
-            await navigator.clipboard.writeText(url);
-            return true;
-        } catch {
-            showToast('クリップボードへのコピーに失敗しました');
-            return false;
-        }
-    }, [getSelectionUrl, showToast]);
-
-    // --- フィルタリング ---
+    const handleCopySelectionUrl = useCallback(
+        () => copyToClipboard(getSelectionUrl()),
+        [copyToClipboard, getSelectionUrl],
+    );
 
     const filteredMissions = useMemo(() => {
         return allMissions.filter((m) => {
@@ -327,11 +201,9 @@ export default function App() {
         requirementCategoryGroupMap,
     ]);
 
-    // --- フィルタハンドラ（単一選択） ---
-
     const handleFilterPeriodChange = useCallback(
         (period: string) => {
-            if (period === 'ALL' || filterPeriods.has(period)) {
+            if (period === FILTER_ALL || filterPeriods.has(period)) {
                 setFilterPeriods(new Set());
             } else {
                 setFilterPeriods(new Set([period]));
@@ -342,7 +214,7 @@ export default function App() {
 
     const handleFilterCategoryChange = useCallback(
         (categoryId: string) => {
-            if (categoryId === 'ALL' || filterCategories.has(categoryId)) {
+            if (categoryId === FILTER_ALL || filterCategories.has(categoryId)) {
                 setFilterCategories(new Set());
             } else {
                 setFilterCategories(new Set([categoryId]));
@@ -350,80 +222,6 @@ export default function App() {
         },
         [filterCategories, setFilterCategories],
     );
-
-    // --- 確認ダイアログ ---
-
-    const requestDeleteEquipment = useCallback(
-        (id: string) => {
-            openConfirmDialog(
-                'deleteEquipment',
-                id,
-                'この装備を削除しますか？',
-            );
-        },
-        [openConfirmDialog],
-    );
-
-    const requestDeleteCategory = useCallback(
-        (categoryId: string) => {
-            const impact = analyzeCategoryDeletionImpact(
-                categoryId,
-                allEquipments,
-                allMissions,
-                (id) => categoryMap.get(id)?.name ?? '不明',
-            );
-            const message = buildCategoryDeletionMessage(impact);
-            openConfirmDialog('deleteCategory', categoryId, message);
-        },
-        [openConfirmDialog, allEquipments, allMissions, categoryMap],
-    );
-
-    const requestDeleteMission = useCallback(
-        (id: string) => {
-            openConfirmDialog('deleteMission', id, 'この任務を削除しますか？');
-        },
-        [openConfirmDialog],
-    );
-
-    const requestDataReset = useCallback(() => {
-        openConfirmDialog(
-            'resetData',
-            '',
-            'すべてのユーザーデータ（カテゴリ・装備・任務）を削除します。この操作は取り消せません。',
-        );
-    }, [openConfirmDialog]);
-
-    const executeConfirmedAction = useCallback(() => {
-        const { type, id } = confirmDialog;
-        switch (type) {
-            case 'deleteEquipment':
-                deleteUserEquipment(id);
-                break;
-            case 'deleteCategory':
-                deleteCategoryWithDependents(id);
-                break;
-            case 'deleteMission':
-                deselectMission(id);
-                deleteUserMission(id);
-                break;
-            case 'resetData':
-                clearSelection();
-                resetAllUserData();
-                break;
-        }
-        closeConfirmDialog();
-    }, [
-        confirmDialog,
-        deleteUserEquipment,
-        deleteCategoryWithDependents,
-        deselectMission,
-        deleteUserMission,
-        clearSelection,
-        resetAllUserData,
-        closeConfirmDialog,
-    ]);
-
-    // --- 任務保存 ---
 
     const handleSaveMission = useCallback(
         (formData: MissionFormValues, editingId?: string) => {
@@ -440,32 +238,16 @@ export default function App() {
         [openMissionModal],
     );
 
-    // --- About ---
-
-    const isAboutModalOpen = !aboutShown;
-
-    // --- 確認ダイアログの設定 ---
-
-    const confirmConfig = CONFIRM_CONFIG[confirmDialog.type] ?? DEFAULT_CONFIRM;
-
-    // --- フィルタの現在値（select向け） ---
     const currentFilterPeriod =
-        filterPeriods.size === 1 ? Array.from(filterPeriods)[0] : 'ALL';
+        filterPeriods.size === 1 ? Array.from(filterPeriods)[0] : FILTER_ALL;
     const currentFilterCategory =
-        filterCategories.size === 1 ? Array.from(filterCategories)[0] : 'ALL';
+        filterCategories.size === 1
+            ? Array.from(filterCategories)[0]
+            : FILTER_ALL;
 
     return (
         <div className="min-h-screen bg-slate-100 text-slate-800 font-sans relative">
-            <Header
-                onAboutOpen={openAbout}
-                onExport={() => {
-                    /* TODO: issue #12 */
-                }}
-                onImport={() => {
-                    /* TODO: issue #12 */
-                }}
-                onDataReset={requestDataReset}
-            />
+            <Header onAboutOpen={openAbout} onDataReset={requestDataReset} />
 
             {dataWarnings.length > 0 && (
                 <GlobalWarningBanner messages={dataWarnings} type="warning" />
@@ -474,6 +256,13 @@ export default function App() {
             {selectionUrlWarnings.length > 0 && (
                 <GlobalWarningBanner
                     messages={selectionUrlWarnings}
+                    type="warning"
+                />
+            )}
+
+            {calcWarningMessages.length > 0 && (
+                <GlobalWarningBanner
+                    messages={calcWarningMessages}
                     type="warning"
                 />
             )}
@@ -491,13 +280,12 @@ export default function App() {
                 ) : null;
             })}
 
-            {/* 結果パネルと任務リストを別ペインに分け, 選択操作が結果表示に覆われないようにする */}
             <div className="max-w-7xl mx-auto px-4 pb-20 lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-6 lg:items-start lg:pt-4">
                 <aside className="lg:col-start-2 lg:row-start-1 sticky top-0 lg:top-4 z-20 -mx-4 lg:mx-0">
                     <div className="bg-white/95 backdrop-blur shadow-md border-b border-slate-200 lg:border lg:rounded-xl lg:shadow-sm max-h-[45vh] lg:max-h-[calc(100vh-2rem)] overflow-y-auto">
                         <ScrapListPanel
-                            scrapList={allScrapList}
-                            comparison={comparisonResult.comparison}
+                            scrapList={overview.scrapList}
+                            comparison={overview.comparison}
                             hasBaseMission={!!baseMission}
                             onCopyJson={handleCopyResultJson}
                         />
@@ -555,7 +343,7 @@ export default function App() {
             <ConfirmDialog
                 isOpen={confirmDialog.isOpen}
                 title={confirmConfig.title}
-                message={confirmDialog.message}
+                message={confirmDialog.isOpen ? confirmDialog.message : ''}
                 confirmText={confirmConfig.confirmText}
                 cancelText="キャンセル"
                 variant="danger"
@@ -563,7 +351,7 @@ export default function App() {
                 onCancel={closeConfirmDialog}
             />
 
-            <AboutModal isOpen={isAboutModalOpen} onClose={markAboutShown} />
+            <AboutModal isOpen={isAboutOpen} onClose={closeAbout} />
 
             {toastMessage && (
                 <div

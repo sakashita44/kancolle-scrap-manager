@@ -3,6 +3,10 @@ import type { AppState } from './index';
 import { LIMITS, STORAGE_KEYS, type SelectedMissionEntry } from '../schema';
 import { loadSelectedMissions, saveSelectedMissions } from './storage';
 
+/**
+ * 任務の選択状態（ベース / 補助）を管理する Slice。
+ * 選択状態を永続化するアクションは `STORAGE_KEYS.SELECTED_MISSIONS` をキーとして保存結果を `recordStorageWriteResult` へ記録する。
+ */
 export interface SelectionSlice {
     baseMission: SelectedMissionEntry | null;
     auxiliaryMissions: SelectedMissionEntry[];

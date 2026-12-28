@@ -1,5 +1,5 @@
 import { Plus, Search } from 'lucide-react';
-import { PERIOD } from '../schema';
+import { FILTER_ALL, PERIOD_ORDER } from '../schema';
 import { useStore, selectAllCategories } from '../store';
 
 interface ControlBarProps {
@@ -45,13 +45,12 @@ export default function ControlBar({
                     value={filterPeriod}
                     onChange={(e) => onFilterPeriodChange(e.target.value)}
                 >
-                    <option value="ALL">全周期</option>
-                    <option value={PERIOD.DAILY}>Daily</option>
-                    <option value={PERIOD.WEEKLY}>Weekly</option>
-                    <option value={PERIOD.MONTHLY}>Monthly</option>
-                    <option value={PERIOD.QUARTERLY}>Quarterly</option>
-                    <option value={PERIOD.YEARLY}>Yearly</option>
-                    <option value={PERIOD.ONE_TIME}>OneTime</option>
+                    <option value={FILTER_ALL}>全周期</option>
+                    {PERIOD_ORDER.map((period) => (
+                        <option key={period} value={period}>
+                            {period}
+                        </option>
+                    ))}
                 </select>
                 <select
                     id="filter-category"
@@ -59,7 +58,7 @@ export default function ControlBar({
                     value={filterCategory}
                     onChange={(e) => onFilterCategoryChange(e.target.value)}
                 >
-                    <option value="ALL">全種別</option>
+                    <option value={FILTER_ALL}>全種別</option>
                     {categories.map((c) => (
                         <option key={c.id} value={c.id}>
                             {c.name}

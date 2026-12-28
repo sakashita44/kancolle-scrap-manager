@@ -5,7 +5,12 @@
 
 import { z } from 'zod/v4';
 import { safeString, missionIdSchema, nonNegativeInteger } from './base';
-import { LIMITS, PERIOD, REQUIREMENT_KIND, type Source } from './constants';
+import {
+    LIMITS,
+    PERIOD_ORDER,
+    REQUIREMENT_KIND,
+    type Source,
+} from './constants';
 
 // --- 要求装備スキーマ ---
 
@@ -44,15 +49,6 @@ export type Requirement = z.infer<typeof requirementSchema>;
 
 // --- 任務スキーマ ---
 
-const periodValues = [
-    PERIOD.DAILY,
-    PERIOD.WEEKLY,
-    PERIOD.MONTHLY,
-    PERIOD.QUARTERLY,
-    PERIOD.YEARLY,
-    PERIOD.ONE_TIME,
-] as const;
-
 const baseMissionSchema = z
     .object({
         id: missionIdSchema,
@@ -60,8 +56,8 @@ const baseMissionSchema = z
             LIMITS.MISSION_NAME_MAX,
             `任務名は${LIMITS.MISSION_NAME_MAX}文字以内にしてください`,
         ),
-        period: z.enum(periodValues, {
-            error: `periodは${periodValues.join(', ')}のいずれかである必要があります`,
+        period: z.enum(PERIOD_ORDER, {
+            error: `periodは${PERIOD_ORDER.join(', ')}のいずれかである必要があります`,
         }),
         order: nonNegativeInteger,
         reqs: z

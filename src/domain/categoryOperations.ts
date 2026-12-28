@@ -38,36 +38,3 @@ export function analyzeCategoryDeletionImpact(
         affectedMissions,
     };
 }
-
-/**
- * カテゴリ削除時の確認メッセージを生成
- */
-export function buildCategoryDeletionMessage(
-    impact: CategoryDeletionImpact,
-): string {
-    const lines: string[] = [];
-
-    lines.push(`カテゴリ「${impact.categoryName}」を削除しますか？`);
-
-    if (impact.affectedEquipments.length > 0) {
-        lines.push('');
-        lines.push('このカテゴリに含まれる装備:');
-        for (const eq of impact.affectedEquipments) {
-            lines.push(`  - ${eq.name}`);
-        }
-        lines.push(`計${impact.affectedEquipments.length}件が削除されます`);
-    }
-
-    if (impact.affectedMissions.length > 0) {
-        lines.push('');
-        lines.push('このカテゴリを参照する任務:');
-        for (const ms of impact.affectedMissions) {
-            lines.push(`  - ${ms.name}`);
-        }
-        lines.push(
-            `計${impact.affectedMissions.length}件の任務に影響があります（任務は削除されません）`,
-        );
-    }
-
-    return lines.join('\n');
-}

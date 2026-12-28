@@ -1,12 +1,12 @@
 import { Trash2, Target, Edit2 } from 'lucide-react';
-import { REQUIREMENT_KIND, SOURCE, type Mission } from '../schema';
+import { SOURCE, type Mission } from '../schema';
 import {
     useStore,
     selectCategoryMap,
     selectEquipmentMap,
     selectRequirementCategoryGroupMap,
 } from '../store';
-import { getRequirementDisplayName, cn } from '../utils';
+import { formatRequirementWithCount, cn } from '../utils';
 
 interface MissionCardProps {
     mission: Mission;
@@ -80,28 +80,19 @@ export default function MissionCard({
                         </span>
                     </div>
                     <div className="text-sm text-slate-500 mt-1 flex flex-wrap gap-2">
-                        {mission.reqs.map((req, i) => {
-                            const baseName = getRequirementDisplayName(
-                                req,
-                                categoryMap,
-                                equipmentMap,
-                                requirementCategoryGroupMap,
-                            );
-                            const isGenericRequirement =
-                                req.kind === REQUIREMENT_KIND.CATEGORY ||
-                                req.kind === REQUIREMENT_KIND.CATEGORY_GROUP;
-                            const name = isGenericRequirement
-                                ? `${baseName}（種別不問）`
-                                : baseName;
-                            return (
-                                <span
-                                    key={i}
-                                    className="bg-slate-100 px-2 py-0.5 rounded text-xs border border-slate-200"
-                                >
-                                    {name} x{req.count}
-                                </span>
-                            );
-                        })}
+                        {mission.reqs.map((req, i) => (
+                            <span
+                                key={i}
+                                className="bg-slate-100 px-2 py-0.5 rounded text-xs border border-slate-200"
+                            >
+                                {formatRequirementWithCount(
+                                    req,
+                                    categoryMap,
+                                    equipmentMap,
+                                    requirementCategoryGroupMap,
+                                )}
+                            </span>
+                        ))}
                     </div>
                 </div>
                 {isUserDefined && (

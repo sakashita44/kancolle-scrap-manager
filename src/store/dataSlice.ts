@@ -18,6 +18,10 @@ import {
     type LoadArrayOptions,
 } from './storage';
 
+/**
+ * ユーザー定義のカテゴリ・装備・任務の状態と永続化を管理する Slice。
+ * 更新系アクションは LocalStorage への保存成否にかかわらずメモリ上の状態を更新し、キー単位の書き込み成否を `failedStorageKeys` と `dataWarnings` へ反映する。
+ */
 export interface DataSlice {
     userCategories: PersistedCategory[];
     userEquipments: PersistedEquipment[];
@@ -27,27 +31,19 @@ export interface DataSlice {
     dataWarnings: string[];
 
     addUserCategory: (name: string) => void;
-    updateUserCategory: (
-        id: string,
-        updates: Partial<Pick<PersistedCategory, 'name' | 'order'>>,
-    ) => void;
-    deleteUserCategory: (id: string) => void;
-    setUserCategories: (categories: PersistedCategory[]) => void;
     swapUserCategoryOrder: (id1: string, id2: string) => void;
 
     addUserEquipment: (name: string, categoryId: string) => void;
-    updateUserEquipment: (
-        id: string,
-        updates: Partial<
-            Pick<PersistedEquipment, 'name' | 'categoryId' | 'order'>
-        >,
-    ) => void;
     deleteUserEquipment: (id: string) => void;
-    setUserEquipments: (equipments: PersistedEquipment[]) => void;
     swapUserEquipmentOrder: (id1: string, id2: string) => void;
 
     saveMission: (formData: MissionFormValues, editingId?: string) => void;
     deleteUserMission: (id: string) => void;
+
+    /**
+     * 指定カテゴリとそれに属する装備を削除する。
+     * 該当カテゴリや装備を参照する任務は削除せず残す（参照切れは計算時に警告する）。
+     */
     deleteCategoryWithDependents: (categoryId: string) => void;
 
     /**
@@ -165,39 +161,10 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
             );
         },
 
-        updateUserCategory: (id, updates) => {
-            const { userCategories } = get();
-            const updated = userCategories.map((c) =>
-                c.id === id ? { ...c, ...updates } : c,
-            );
-            set({ userCategories: updated });
-            recordStorageWriteResult(
-                STORAGE_KEYS.USER_CATEGORIES,
-                saveUserCategories(updated),
-            );
-        },
-
-        deleteUserCategory: (id) => {
-            const { userCategories } = get();
-            const updated = userCategories.filter((c) => c.id !== id);
-            set({ userCategories: updated });
-            recordStorageWriteResult(
-                STORAGE_KEYS.USER_CATEGORIES,
-                saveUserCategories(updated),
-            );
-        },
-
-        setUserCategories: (categories) => {
-            set({ userCategories: categories });
-            recordStorageWriteResult(
-                STORAGE_KEYS.USER_CATEGORIES,
-                saveUserCategories(categories),
-            );
-        },
-
         swapUserCategoryOrder: (id1, id2) => {
             const { userCategories } = get();
             const updated = swapOrder(userCategories, id1, id2);
+            if (updated === userCategories) return;
             set({ userCategories: updated });
             recordStorageWriteResult(
                 STORAGE_KEYS.USER_CATEGORIES,
@@ -221,18 +188,6 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
             );
         },
 
-        updateUserEquipment: (id, updates) => {
-            const { userEquipments } = get();
-            const updated = userEquipments.map((e) =>
-                e.id === id ? { ...e, ...updates } : e,
-            );
-            set({ userEquipments: updated });
-            recordStorageWriteResult(
-                STORAGE_KEYS.USER_EQUIPMENTS,
-                saveUserEquipments(updated),
-            );
-        },
-
         deleteUserEquipment: (id) => {
             const { userEquipments } = get();
             const updated = userEquipments.filter((e) => e.id !== id);
@@ -243,17 +198,10 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
             );
         },
 
-        setUserEquipments: (equipments) => {
-            set({ userEquipments: equipments });
-            recordStorageWriteResult(
-                STORAGE_KEYS.USER_EQUIPMENTS,
-                saveUserEquipments(equipments),
-            );
-        },
-
         swapUserEquipmentOrder: (id1, id2) => {
             const { userEquipments } = get();
             const updated = swapOrder(userEquipments, id1, id2);
+            if (updated === userEquipments) return;
             set({ userEquipments: updated });
             recordStorageWriteResult(
                 STORAGE_KEYS.USER_EQUIPMENTS,
@@ -265,6 +213,7 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
             const { userMissions } = get();
 
             if (editingId) {
+                if (!userMissions.some((m) => m.id === editingId)) return;
                 const updated = userMissions.map((m) =>
                     m.id === editingId
                         ? {
@@ -307,6 +256,7 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
 
         deleteUserMission: (id) => {
             const { userMissions } = get();
+            get().deselectMission(id);
             const updated = userMissions.filter((m) => m.id !== id);
             set({ userMissions: updated });
             recordStorageWriteResult(
@@ -340,6 +290,7 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (
         },
 
         resetAllUserData: () => {
+            get().clearSelection();
             const nextFailed = get().failedStorageKeys.filter(
                 (k) =>
                     k !== STORAGE_KEYS.USER_CATEGORIES &&

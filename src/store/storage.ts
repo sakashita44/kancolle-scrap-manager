@@ -252,17 +252,21 @@ export function saveAboutShown(): void {
     }
 }
 
-export function loadFilterPeriod(): Set<string> {
-    const storage = getStorage('session');
+function loadStringSet(kind: StorageKind, key: string): Set<string> {
+    const storage = getStorage(kind);
     if (!storage) return new Set();
     try {
-        const raw = storage.getItem(STORAGE_KEYS.FILTER_PERIOD);
+        const raw = storage.getItem(key);
         if (!raw) return new Set();
         const arr = JSON.parse(raw);
         return Array.isArray(arr) ? new Set(arr) : new Set();
     } catch {
         return new Set();
     }
+}
+
+export function loadFilterPeriod(): Set<string> {
+    return loadStringSet('session', STORAGE_KEYS.FILTER_PERIOD);
 }
 
 export function saveFilterPeriod(periods: Set<string>): void {
@@ -270,71 +274,9 @@ export function saveFilterPeriod(periods: Set<string>): void {
 }
 
 export function loadFilterCategory(): Set<string> {
-    const storage = getStorage('session');
-    if (!storage) return new Set();
-    try {
-        const raw = storage.getItem(STORAGE_KEYS.FILTER_CATEGORY);
-        if (!raw) return new Set();
-        const arr = JSON.parse(raw);
-        return Array.isArray(arr) ? new Set(arr) : new Set();
-    } catch {
-        return new Set();
-    }
+    return loadStringSet('session', STORAGE_KEYS.FILTER_CATEGORY);
 }
 
 export function saveFilterCategory(categories: Set<string>): void {
     setItem('session', STORAGE_KEYS.FILTER_CATEGORY, [...categories]);
-}
-
-export function loadExpandedMissions(): Set<string> {
-    const storage = getStorage('session');
-    if (!storage) return new Set();
-    try {
-        const raw = storage.getItem(STORAGE_KEYS.MISSION_LIST_EXPANDED);
-        if (!raw) return new Set();
-        const arr = JSON.parse(raw);
-        return Array.isArray(arr) ? new Set(arr) : new Set();
-    } catch {
-        return new Set();
-    }
-}
-
-export function saveExpandedMissions(ids: Set<string>): void {
-    setItem('session', STORAGE_KEYS.MISSION_LIST_EXPANDED, [...ids]);
-}
-
-export function clearUserData(): void {
-    const storage = getStorage('local');
-    if (!storage) return;
-    try {
-        storage.removeItem(STORAGE_KEYS.USER_CATEGORIES);
-        storage.removeItem(STORAGE_KEYS.USER_EQUIPMENTS);
-        storage.removeItem(STORAGE_KEYS.USER_MISSIONS);
-    } catch {
-        console.error('ユーザーデータの削除に失敗しました');
-    }
-}
-
-export function clearAllData(): void {
-    clearUserData();
-    const session = getStorage('session');
-    if (!session) return;
-    try {
-        session.removeItem(STORAGE_KEYS.SELECTED_MISSIONS);
-        session.removeItem(STORAGE_KEYS.FILTER_PERIOD);
-        session.removeItem(STORAGE_KEYS.FILTER_CATEGORY);
-        session.removeItem(STORAGE_KEYS.MISSION_LIST_EXPANDED);
-    } catch {
-        console.error('セッションデータの削除に失敗しました');
-    }
-}
-
-export function saveAppVersion(version: string): void {
-    const storage = getStorage('local');
-    if (!storage) return;
-    try {
-        storage.setItem(STORAGE_KEYS.APP_VERSION, version);
-    } catch {
-        console.error(`${STORAGE_KEYS.APP_VERSION}: 保存に失敗しました`);
-    }
 }

@@ -1,7 +1,9 @@
 import {
+    APP_META,
     LIMITS,
     PERIOD_ORDER,
     REQUIREMENT_KIND,
+    SELECTION_QUERY_PARAMS,
     type PersistedCategory,
     type PersistedEquipment,
     type PersistedMission,
@@ -72,7 +74,7 @@ export function buildLlmsTxt(input: AiContextInput): string {
 
     const lines: string[] = [];
 
-    lines.push('# 艦これ 工廠任務廃棄マネージャー');
+    lines.push(`# ${APP_META.NAME}`);
     lines.push('');
     lines.push(
         '> 艦隊これくしょん（艦これ）の複数の工廠廃棄任務を並列遂行する際、必要最小限の廃棄装備リストを算出する Web アプリケーション。',
@@ -80,7 +82,7 @@ export function buildLlmsTxt(input: AiContextInput): string {
     lines.push('');
     lines.push(`- 公開URL: ${siteUrl}`);
     lines.push(
-        '- リポジトリ: https://github.com/sakashita44/kancolle-scrap-manager （詳細な計算仕様: `docs/calculation_logic.md` / `src/domain/scrapCalculation.ts`）',
+        `- リポジトリ: ${APP_META.REPOSITORY_URL} （詳細な計算仕様: \`docs/calculation_logic.md\` / \`src/domain/scrapCalculation.ts\`）`,
     );
     lines.push(`- マスタ最終更新日: ${input.updatedAt}`);
     lines.push(`- 収録公式任務数: ${input.missions.length}件`);
@@ -92,9 +94,15 @@ export function buildLlmsTxt(input: AiContextInput): string {
         `クエリパラメータで任務を指定して開くと、ブラウザ側で正確な廃棄リストと過不足が自動計算されます（最大${LIMITS.SELECTED_MISSIONS_MAX}件、重複不可）。`,
     );
     lines.push('');
-    lines.push('- 書式: `?base=<任務ID>&aux=<任務ID>,<任務ID>`');
-    lines.push('- `base`（任意・1件）: 達成状況の比較基準となるベース任務ID');
-    lines.push('- `aux`（任意・カンマ区切り）: 並列遂行する補助任務IDの一覧');
+    lines.push(
+        `- 書式: \`?${SELECTION_QUERY_PARAMS.BASE}=<任務ID>&${SELECTION_QUERY_PARAMS.AUX}=<任務ID>,<任務ID>\``,
+    );
+    lines.push(
+        `- \`${SELECTION_QUERY_PARAMS.BASE}\`（任意・1件）: 達成状況の比較基準となるベース任務ID`,
+    );
+    lines.push(
+        `- \`${SELECTION_QUERY_PARAMS.AUX}\`（任意・カンマ区切り）: 並列遂行する補助任務IDの一覧`,
+    );
     lines.push('- 組み合わせ例（対空機銃×6の廃棄で両方を同時達成）:');
     lines.push(`  ${siteUrl}?base=m_ms_fw2&aux=m_ms_fd8`);
     lines.push('');

@@ -31,11 +31,178 @@ export interface ScrapListItem {
     count: number;
 }
 
+/**
+ * ベース任務との比較結果を表示・出力用に表す 4 値ステータス。
+ * - `insufficient`: ベース要求に対し補助の廃棄数が不足
+ * - `exact`: ベース要求と補助の廃棄数が一致し過不足なし
+ * - `surplus`: ベース要求に対し補助の廃棄数が上回り余剰が発生
+ * - `excess`: ベース任務には要求されていない補助側の廃棄
+ */
+export type ComparisonDisplayStatus =
+    | 'insufficient'
+    | 'exact'
+    | 'surplus'
+    | 'excess';
+
 export interface ComparisonItem extends ScrapListItem {
     baseCount: number;
     auxiliaryCount: number;
     difference: number;
     status: 'sufficient' | 'insufficient' | 'excess';
+}
+
+/**
+ * `ComparisonItem` の 3 値 `status` を `ComparisonDisplayStatus` の 4 値へ変換する。
+ * `status` が `'sufficient'` の場合は、`difference === 0` なら `'exact'`、それ以外（正の差分を前提）なら `'surplus'` を返す。
+ */
+export function classifyComparisonStatus(
+    item: Pick<ComparisonItem, 'status' | 'difference'>,
+): ComparisonDisplayStatus {
+    if (item.status === 'insufficient') return 'insufficient';
+    if (item.status === 'excess') return 'excess';
+    return item.difference === 0 ? 'exact' : 'surplus';
+}
+
+function deduplicateWarnings(warnings: CalcWarning[]): CalcWarning[] {
+    const seen = new Set<string>();
+    const result: CalcWarning[] = [];
+    for (const warning of warnings) {
+        const key = `${warning.missionId ?? ''}:${warning.message}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        result.push(warning);
+    }
+    return result;
+}
+
+function buildScrapListFromRequirements(
+    validRequirements: ExpandedRequirement[],
+    equipmentMap: Map<string, Equipment>,
+    categoryMap: Map<string, Category>,
+    requirementCategoryGroupMap: Map<string, RequirementCategoryGroup>,
+): ScrapListItem[] {
+    if (validRequirements.length === 0) return [];
+    const { equipmentReqs, categoryReqs, categoryGroupReqs } =
+        groupByKind(validRequirements);
+    const equipmentCountMap = aggregateByMax(equipmentReqs);
+    const categoryCountMap = aggregateByMax(categoryReqs);
+    const categoryGroupCountMap = aggregateByMax(categoryGroupReqs);
+    resolveInclusion(
+        equipmentCountMap,
+        categoryCountMap,
+        categoryGroupCountMap,
+        equipmentMap,
+        categoryMap,
+        requirementCategoryGroupMap,
+    );
+    return generateScrapList(
+        equipmentCountMap,
+        categoryCountMap,
+        categoryGroupCountMap,
+        equipmentMap,
+        categoryMap,
+        requirementCategoryGroupMap,
+    );
+}
+
+/**
+ * 廃棄リスト・ベース任務との比較結果・警告一覧をまとめて算出する。
+ * - 合計選択件数（`baseMission` を 1 件として合算）が `0` 件の場合は、すべて空配列を返す。
+ * - 合計選択件数が `LIMITS.SELECTED_MISSIONS_MAX` 件を超える場合は、`scrapList` と `comparison` を空配列とし、`warnings` に `type: 'error'` の要素を 1 件返す。
+ * - `selectedMissions.baseMission` が `null` の場合、`scrapList` は `auxiliaryMissions` のみを対象とし、`comparison` は空配列を返す。
+ * - `baseMission` 指定時、`scrapList` は `baseMission` と `auxiliaryMissions` を統合した結果を返し、`comparison` は `baseMission` に対する `auxiliaryMissions` の過不足を返す。
+ * - 警告は `missionId`（未指定は空文字扱い）と `message` の組で重複を除去する。
+ */
+export function calculateScrapOverview(
+    selectedMissions: {
+        baseMission: SelectedMissionEntry | null;
+        auxiliaryMissions: SelectedMissionEntry[];
+    },
+    allMissions: Mission[],
+    equipmentMap: Map<string, Equipment>,
+    categoryMap: Map<string, Category>,
+    requirementCategoryGroupMap: Map<string, RequirementCategoryGroup>,
+): {
+    scrapList: ScrapListItem[];
+    comparison: ComparisonItem[];
+    warnings: CalcWarning[];
+} {
+    const collector = new WarningCollector();
+    const totalCount =
+        (selectedMissions.baseMission ? 1 : 0) +
+        selectedMissions.auxiliaryMissions.length;
+
+    if (totalCount === 0) {
+        return { scrapList: [], comparison: [], warnings: [] };
+    }
+
+    if (totalCount > LIMITS.SELECTED_MISSIONS_MAX) {
+        collector.addError(
+            `選択可能な任務数は最大${LIMITS.SELECTED_MISSIONS_MAX}件です`,
+        );
+        return {
+            scrapList: [],
+            comparison: [],
+            warnings: deduplicateWarnings(collector.getAll()),
+        };
+    }
+
+    const missionMap = new Map(allMissions.map((m) => [m.id, m]));
+    const expandAndValidate = (entries: SelectedMissionEntry[]) =>
+        validateRequirements(
+            expandRequirements(entries, missionMap, collector),
+            equipmentMap,
+            categoryMap,
+            requirementCategoryGroupMap,
+            collector,
+        );
+
+    const validAuxReqs = expandAndValidate(selectedMissions.auxiliaryMissions);
+
+    if (!selectedMissions.baseMission) {
+        return {
+            scrapList: buildScrapListFromRequirements(
+                validAuxReqs,
+                equipmentMap,
+                categoryMap,
+                requirementCategoryGroupMap,
+            ),
+            comparison: [],
+            warnings: deduplicateWarnings(collector.getAll()),
+        };
+    }
+
+    const validBaseReqs = expandAndValidate([selectedMissions.baseMission]);
+    const baseList = buildScrapListFromRequirements(
+        validBaseReqs,
+        equipmentMap,
+        categoryMap,
+        requirementCategoryGroupMap,
+    );
+    const auxList = buildScrapListFromRequirements(
+        validAuxReqs,
+        equipmentMap,
+        categoryMap,
+        requirementCategoryGroupMap,
+    );
+    const scrapList = buildScrapListFromRequirements(
+        [...validBaseReqs, ...validAuxReqs],
+        equipmentMap,
+        categoryMap,
+        requirementCategoryGroupMap,
+    );
+    const comparison = calculateDifference(
+        baseList,
+        auxList,
+        equipmentMap,
+        requirementCategoryGroupMap,
+    );
+
+    return {
+        scrapList,
+        comparison,
+        warnings: deduplicateWarnings(collector.getAll()),
+    };
 }
 
 // --- WarningCollector ---
@@ -93,9 +260,10 @@ export function calculateScrapList(
     }
 
     // フェーズ2: 要求装備の展開
+    const missionMap = new Map(allMissions.map((m) => [m.id, m]));
     const allRequirements = expandRequirements(
         selectedMissions,
-        allMissions,
+        missionMap,
         collector,
     );
 
@@ -108,34 +276,8 @@ export function calculateScrapList(
         collector,
     );
 
-    if (validRequirements.length === 0) {
-        return { scrapList: [], warnings: collector.getAll() };
-    }
-
-    // フェーズ3: 種別ごとにグループ化
-    const { equipmentReqs, categoryReqs, categoryGroupReqs } =
-        groupByKind(validRequirements);
-
-    // フェーズ4/5: MAX集計
-    const equipmentCountMap = aggregateByMax(equipmentReqs);
-    const categoryCountMap = aggregateByMax(categoryReqs);
-    const categoryGroupCountMap = aggregateByMax(categoryGroupReqs);
-
-    // フェーズ6: 包含関係の解決
-    resolveInclusion(
-        equipmentCountMap,
-        categoryCountMap,
-        categoryGroupCountMap,
-        equipmentMap,
-        categoryMap,
-        requirementCategoryGroupMap,
-    );
-
-    // フェーズ7: 廃棄リスト生成
-    const scrapList = generateScrapList(
-        equipmentCountMap,
-        categoryCountMap,
-        categoryGroupCountMap,
+    const scrapList = buildScrapListFromRequirements(
+        validRequirements,
         equipmentMap,
         categoryMap,
         requirementCategoryGroupMap,
@@ -148,13 +290,13 @@ export function calculateScrapList(
 
 function expandRequirements(
     selectedMissions: SelectedMissionEntry[],
-    allMissions: Mission[],
+    missionMap: Map<string, Mission>,
     collector: WarningCollector,
 ): ExpandedRequirement[] {
     const result: ExpandedRequirement[] = [];
 
     for (const selected of selectedMissions) {
-        const mission = allMissions.find((m) => m.id === selected.missionId);
+        const mission = missionMap.get(selected.missionId);
 
         if (!mission) {
             collector.addWarning(
@@ -406,7 +548,7 @@ function generateScrapList(
             scrapList.push({
                 targetKind: REQUIREMENT_KIND.CATEGORY,
                 targetId: categoryId,
-                name: category.name + '（種別不問）',
+                name: category.name,
                 categoryName: category.name,
                 count,
             });
@@ -420,7 +562,7 @@ function generateScrapList(
             scrapList.push({
                 targetKind: REQUIREMENT_KIND.CATEGORY_GROUP,
                 targetId: categoryGroupId,
-                name: `${requirementCategoryGroup.name}（種別不問）`,
+                name: requirementCategoryGroup.name,
                 categoryName: requirementCategoryGroup.name,
                 count,
             });

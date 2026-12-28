@@ -1,13 +1,13 @@
 import { Plus, Trash2 } from 'lucide-react';
 import {
-    PERIOD,
+    PERIOD_ORDER,
     LIMITS,
     type PersistedMission,
     type MissionFormValues,
 } from '../schema';
 import ValidationErrorDisplay from './ValidationErrorDisplay';
 import { useMissionForm } from '../hooks';
-import { cn } from '../utils';
+import { encodeRequirementKey, cn } from '../utils';
 
 interface MissionModalProps {
     editingMission: PersistedMission | null;
@@ -78,12 +78,11 @@ export default function MissionModal({
                     {...register('period')}
                     className="w-full px-3 py-2 border rounded-lg"
                 >
-                    <option value={PERIOD.DAILY}>Daily</option>
-                    <option value={PERIOD.WEEKLY}>Weekly</option>
-                    <option value={PERIOD.MONTHLY}>Monthly</option>
-                    <option value={PERIOD.QUARTERLY}>Quarterly</option>
-                    <option value={PERIOD.YEARLY}>Yearly</option>
-                    <option value={PERIOD.ONE_TIME}>OneTime</option>
+                    {PERIOD_ORDER.map((period) => (
+                        <option key={period} value={period}>
+                            {period}
+                        </option>
+                    ))}
                 </select>
             </div>
             <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
@@ -98,7 +97,7 @@ export default function MissionModal({
                         const currentId = watchedValues.reqs?.[index]?.id || '';
                         const compositeValue =
                             currentKind && currentId
-                                ? `${currentKind}:${currentId}`
+                                ? encodeRequirementKey(currentKind, currentId)
                                 : '';
 
                         return (
@@ -133,14 +132,21 @@ export default function MissionModal({
                                     {Array.from(groupedOptions.entries()).map(
                                         ([group, opts]) => (
                                             <optgroup key={group} label={group}>
-                                                {opts.map((opt) => (
-                                                    <option
-                                                        key={`${opt.kind}:${opt.id}`}
-                                                        value={`${opt.kind}:${opt.id}`}
-                                                    >
-                                                        {opt.label}
-                                                    </option>
-                                                ))}
+                                                {opts.map((opt) => {
+                                                    const key =
+                                                        encodeRequirementKey(
+                                                            opt.kind,
+                                                            opt.id,
+                                                        );
+                                                    return (
+                                                        <option
+                                                            key={key}
+                                                            value={key}
+                                                        >
+                                                            {opt.label}
+                                                        </option>
+                                                    );
+                                                })}
                                             </optgroup>
                                         ),
                                     )}

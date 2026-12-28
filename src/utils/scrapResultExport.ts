@@ -1,5 +1,4 @@
 import {
-    REQUIREMENT_KIND,
     SOURCE,
     type Category,
     type Equipment,
@@ -10,7 +9,13 @@ import {
     type SelectedMissionEntry,
     type Source,
 } from '../schema';
-import type { CalcWarning, ComparisonItem, ScrapListItem } from '../domain';
+import {
+    classifyComparisonStatus,
+    type CalcWarning,
+    type ComparisonDisplayStatus,
+    type ComparisonItem,
+    type ScrapListItem,
+} from '../domain';
 import { getRequirementDisplayName } from './displayUtils';
 
 export interface ExportedMissionRequirement {
@@ -36,11 +41,7 @@ export interface ExportedScrapItem {
     count: number;
 }
 
-export type ExportedComparisonStatus =
-    | 'insufficient'
-    | 'exact'
-    | 'surplus'
-    | 'excess';
+export type ExportedComparisonStatus = ComparisonDisplayStatus;
 
 export interface ExportedComparisonItem {
     kind: RequirementKind;
@@ -115,12 +116,6 @@ function toExportedMission(
     return base;
 }
 
-function toComparisonStatus(item: ComparisonItem): ExportedComparisonStatus {
-    if (item.status === 'insufficient') return 'insufficient';
-    if (item.status === 'excess') return 'excess';
-    return item.difference === 0 ? 'exact' : 'surplus';
-}
-
 /**
  * 計算結果の共有・参照用オブジェクトを生成する（永続化データではなくスナップショット出力）。
  *
@@ -157,10 +152,7 @@ export function buildScrapResultExport(
     const scrapList: ExportedScrapItem[] = input.scrapList.map((item) => ({
         kind: item.targetKind,
         id: item.targetId,
-        name:
-            item.targetKind === REQUIREMENT_KIND.EQUIPMENT
-                ? item.name
-                : item.categoryName,
+        name: item.name,
         category: item.categoryName,
         count: item.count,
     }));
@@ -191,14 +183,11 @@ export function buildScrapResultExport(
         result.baseComparison = input.comparison.map((item) => ({
             kind: item.targetKind,
             id: item.targetId,
-            name:
-                item.targetKind === REQUIREMENT_KIND.EQUIPMENT
-                    ? item.name
-                    : item.categoryName,
+            name: item.name,
             baseCount: item.baseCount,
             auxiliaryCount: item.auxiliaryCount,
             difference: item.difference,
-            status: toComparisonStatus(item),
+            status: classifyComparisonStatus(item),
         }));
     }
 
