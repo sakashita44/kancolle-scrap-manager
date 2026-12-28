@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-28
+
 ### Added
 
 - 2026年12月27日実装の年末年始期間限定工廠任務3件（「【年末年始】鎮守府大掃除！良いお年を！」、「【年末年始】拡張大掃除&特別資源輸出-I」、「【年末年始】拡張大掃除&特別資源輸出-II」）をマスタデータに追加した
