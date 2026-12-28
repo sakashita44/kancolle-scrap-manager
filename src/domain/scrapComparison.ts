@@ -2,6 +2,7 @@ import {
     LIMITS,
     REQUIREMENT_KIND,
     type Mission,
+    type RequirementKind,
     type SelectedMissionEntry,
 } from '../schema';
 import {
@@ -169,70 +170,111 @@ export function calculateScrapComparison(
     };
 }
 
+const SPECIFICITY_ORDER: readonly RequirementKind[] = [
+    REQUIREMENT_KIND.EQUIPMENT,
+    REQUIREMENT_KIND.CATEGORY,
+    REQUIREMENT_KIND.CATEGORY_GROUP,
+];
+
+function auxCoversBase(
+    baseReq: ScrapListItem,
+    auxItem: ScrapListItem,
+    lookup: RequirementLookup,
+): boolean {
+    if (baseReq.targetKind === REQUIREMENT_KIND.EQUIPMENT) {
+        return (
+            auxItem.targetKind === REQUIREMENT_KIND.EQUIPMENT &&
+            auxItem.targetId === baseReq.targetId
+        );
+    }
+
+    if (baseReq.targetKind === REQUIREMENT_KIND.CATEGORY) {
+        if (
+            auxItem.targetKind === REQUIREMENT_KIND.CATEGORY &&
+            auxItem.targetId === baseReq.targetId
+        ) {
+            return true;
+        }
+        if (auxItem.targetKind === REQUIREMENT_KIND.EQUIPMENT) {
+            const eq = lookup.equipments.get(auxItem.targetId);
+            return eq !== undefined && eq.categoryId === baseReq.targetId;
+        }
+        return false;
+    }
+
+    const group = lookup.requirementCategoryGroups.get(baseReq.targetId);
+    if (!group) return false;
+    if (
+        auxItem.targetKind === REQUIREMENT_KIND.CATEGORY_GROUP &&
+        auxItem.targetId === baseReq.targetId
+    ) {
+        return true;
+    }
+    if (auxItem.targetKind === REQUIREMENT_KIND.CATEGORY) {
+        return group.categoryIds.includes(auxItem.targetId);
+    }
+    if (auxItem.targetKind === REQUIREMENT_KIND.EQUIPMENT) {
+        const eq = lookup.equipments.get(auxItem.targetId);
+        return eq !== undefined && group.categoryIds.includes(eq.categoryId);
+    }
+    return false;
+}
+
 function calculateDifference(
     baseReqs: ScrapListItem[],
     auxList: ScrapListItem[],
     lookup: RequirementLookup,
 ): ComparisonItem[] {
-    const comparison: ComparisonItem[] = [];
+    const validBaseIndices = baseReqs
+        .map((req, idx) =>
+            req.targetKind !== REQUIREMENT_KIND.CATEGORY_GROUP ||
+            lookup.requirementCategoryGroups.has(req.targetId)
+                ? idx
+                : -1,
+        )
+        .filter((idx) => idx !== -1);
 
-    for (const baseReq of baseReqs) {
-        let auxiliaryCount = 0;
+    const remaining = auxList.map((item) => item.count);
+    const allocated = baseReqs.map(() => 0);
 
-        if (baseReq.targetKind === REQUIREMENT_KIND.EQUIPMENT) {
-            const auxItem = auxList.find(
-                (a) => a.targetId === baseReq.targetId,
-            );
-            if (auxItem) auxiliaryCount = auxItem.count;
-        } else if (baseReq.targetKind === REQUIREMENT_KIND.CATEGORY) {
-            const categoryId = baseReq.targetId;
-
-            const auxCategory = auxList.find(
-                (a) =>
-                    a.targetKind === REQUIREMENT_KIND.CATEGORY &&
-                    a.targetId === categoryId,
-            );
-            if (auxCategory) auxiliaryCount += auxCategory.count;
-
-            for (const auxItem of auxList) {
-                if (auxItem.targetKind === REQUIREMENT_KIND.EQUIPMENT) {
-                    const eq = lookup.equipments.get(auxItem.targetId);
-                    if (eq && eq.categoryId === categoryId) {
-                        auxiliaryCount += auxItem.count;
-                    }
-                }
-            }
-        } else {
-            const requirementCategoryGroup =
-                lookup.requirementCategoryGroups.get(baseReq.targetId);
-
-            if (!requirementCategoryGroup) {
-                continue;
-            }
-
-            const categoryIdSet = new Set(requirementCategoryGroup.categoryIds);
-
-            const auxCategoryGroup = auxList.find(
-                (a) =>
-                    a.targetKind === REQUIREMENT_KIND.CATEGORY_GROUP &&
-                    a.targetId === baseReq.targetId,
-            );
-            if (auxCategoryGroup) auxiliaryCount += auxCategoryGroup.count;
-
-            for (const auxItem of auxList) {
-                if (auxItem.targetKind === REQUIREMENT_KIND.CATEGORY) {
-                    if (categoryIdSet.has(auxItem.targetId)) {
-                        auxiliaryCount += auxItem.count;
-                    }
-                } else if (auxItem.targetKind === REQUIREMENT_KIND.EQUIPMENT) {
-                    const eq = lookup.equipments.get(auxItem.targetId);
-                    if (eq && categoryIdSet.has(eq.categoryId)) {
-                        auxiliaryCount += auxItem.count;
-                    }
-                }
+    for (const kind of SPECIFICITY_ORDER) {
+        for (const baseIdx of validBaseIndices) {
+            const baseReq = baseReqs[baseIdx];
+            if (baseReq.targetKind !== kind) continue;
+            for (let auxIdx = 0; auxIdx < auxList.length; auxIdx += 1) {
+                const needed = baseReq.count - allocated[baseIdx];
+                if (needed <= 0) break;
+                if (remaining[auxIdx] <= 0) continue;
+                if (!auxCoversBase(baseReq, auxList[auxIdx], lookup)) continue;
+                const take = Math.min(remaining[auxIdx], needed);
+                allocated[baseIdx] += take;
+                remaining[auxIdx] -= take;
             }
         }
+    }
 
+    for (let auxIdx = 0; auxIdx < auxList.length; auxIdx += 1) {
+        if (remaining[auxIdx] <= 0) continue;
+        const auxItem = auxList[auxIdx];
+        for (const kind of SPECIFICITY_ORDER) {
+            const targetBaseIdx = validBaseIndices.find(
+                (baseIdx) =>
+                    baseReqs[baseIdx].targetKind === kind &&
+                    auxCoversBase(baseReqs[baseIdx], auxItem, lookup),
+            );
+            if (targetBaseIdx !== undefined) {
+                allocated[targetBaseIdx] += remaining[auxIdx];
+                remaining[auxIdx] = 0;
+                break;
+            }
+        }
+    }
+
+    const comparison: ComparisonItem[] = [];
+
+    for (const baseIdx of validBaseIndices) {
+        const baseReq = baseReqs[baseIdx];
+        const auxiliaryCount = allocated[baseIdx];
         const difference = auxiliaryCount - baseReq.count;
         comparison.push({
             ...baseReq,
@@ -244,60 +286,9 @@ function calculateDifference(
     }
 
     for (const auxItem of auxList) {
-        const existsInBase = baseReqs.some((b) => {
-            if (
-                b.targetKind === REQUIREMENT_KIND.EQUIPMENT &&
-                auxItem.targetKind === REQUIREMENT_KIND.EQUIPMENT
-            ) {
-                return b.targetId === auxItem.targetId;
-            }
-            if (
-                b.targetKind === REQUIREMENT_KIND.CATEGORY &&
-                auxItem.targetKind === REQUIREMENT_KIND.CATEGORY
-            ) {
-                return b.targetId === auxItem.targetId;
-            }
-            if (
-                b.targetKind === REQUIREMENT_KIND.CATEGORY &&
-                auxItem.targetKind === REQUIREMENT_KIND.EQUIPMENT
-            ) {
-                const eq = lookup.equipments.get(auxItem.targetId);
-                return eq !== undefined && eq.categoryId === b.targetId;
-            }
-            if (
-                b.targetKind === REQUIREMENT_KIND.CATEGORY_GROUP &&
-                auxItem.targetKind === REQUIREMENT_KIND.CATEGORY_GROUP
-            ) {
-                return b.targetId === auxItem.targetId;
-            }
-            if (
-                b.targetKind === REQUIREMENT_KIND.CATEGORY_GROUP &&
-                auxItem.targetKind === REQUIREMENT_KIND.CATEGORY
-            ) {
-                const requirementCategoryGroup =
-                    lookup.requirementCategoryGroups.get(b.targetId);
-                return requirementCategoryGroup
-                    ? requirementCategoryGroup.categoryIds.includes(
-                          auxItem.targetId,
-                      )
-                    : false;
-            }
-            if (
-                b.targetKind === REQUIREMENT_KIND.CATEGORY_GROUP &&
-                auxItem.targetKind === REQUIREMENT_KIND.EQUIPMENT
-            ) {
-                const requirementCategoryGroup =
-                    lookup.requirementCategoryGroups.get(b.targetId);
-                const eq = lookup.equipments.get(auxItem.targetId);
-                return requirementCategoryGroup && eq
-                    ? requirementCategoryGroup.categoryIds.includes(
-                          eq.categoryId,
-                      )
-                    : false;
-            }
-            return false;
-        });
-
+        const existsInBase = baseReqs.some((b) =>
+            auxCoversBase(b, auxItem, lookup),
+        );
         if (existsInBase) continue;
 
         const coveredByBase = countBaseCoveredBy(auxItem, baseReqs, lookup);
