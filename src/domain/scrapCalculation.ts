@@ -31,11 +31,106 @@ export interface ScrapListItem {
     count: number;
 }
 
+/**
+ * ベース任務との比較結果を表示・出力用に表す 4 値ステータス。
+ * - `insufficient`: ベース要求に対し補助の廃棄数が不足
+ * - `exact`: ベース要求と補助の廃棄数が一致し過不足なし
+ * - `surplus`: ベース要求に対し補助の廃棄数が上回り余剰が発生
+ * - `excess`: ベース任務には要求されていない補助側の廃棄
+ */
+export type ComparisonDisplayStatus =
+    | 'insufficient'
+    | 'exact'
+    | 'surplus'
+    | 'excess';
+
 export interface ComparisonItem extends ScrapListItem {
     baseCount: number;
     auxiliaryCount: number;
     difference: number;
     status: 'sufficient' | 'insufficient' | 'excess';
+}
+
+/**
+ * `ComparisonItem` の 3 値 `status` を `ComparisonDisplayStatus` の 4 値へ変換する。
+ * `status` が `'sufficient'` の場合は、`difference === 0` なら `'exact'`、それ以外（正の差分を前提）なら `'surplus'` を返す。
+ */
+export function classifyComparisonStatus(
+    item: Pick<ComparisonItem, 'status' | 'difference'>,
+): ComparisonDisplayStatus {
+    if (item.status === 'insufficient') return 'insufficient';
+    if (item.status === 'excess') return 'excess';
+    return item.difference === 0 ? 'exact' : 'surplus';
+}
+
+function deduplicateWarnings(warnings: CalcWarning[]): CalcWarning[] {
+    const seen = new Set<string>();
+    const result: CalcWarning[] = [];
+    for (const warning of warnings) {
+        if (seen.has(warning.message)) continue;
+        seen.add(warning.message);
+        result.push(warning);
+    }
+    return result;
+}
+
+/**
+ * 廃棄リスト・ベース任務との比較結果・警告一覧をまとめて算出する。
+ * - `selectedMissions.baseMission` が `null` の場合、`scrapList` は `auxiliaryMissions` のみを対象とし、`comparison` は空配列を返す。
+ * - `baseMission` 指定時は、統合廃棄リストの計算と比較計算の両方から得た警告を結合し、同一 `message` の重複は先頭 1 件のみを残す。
+ */
+export function calculateScrapOverview(
+    selectedMissions: {
+        baseMission: SelectedMissionEntry | null;
+        auxiliaryMissions: SelectedMissionEntry[];
+    },
+    allMissions: Mission[],
+    equipmentMap: Map<string, Equipment>,
+    categoryMap: Map<string, Category>,
+    requirementCategoryGroupMap: Map<string, RequirementCategoryGroup>,
+): {
+    scrapList: ScrapListItem[];
+    comparison: ComparisonItem[];
+    warnings: CalcWarning[];
+} {
+    if (!selectedMissions.baseMission) {
+        const auxResult = calculateScrapList(
+            selectedMissions.auxiliaryMissions,
+            allMissions,
+            equipmentMap,
+            categoryMap,
+            requirementCategoryGroupMap,
+        );
+        return {
+            scrapList: auxResult.scrapList,
+            comparison: [],
+            warnings: deduplicateWarnings(auxResult.warnings),
+        };
+    }
+
+    const comparisonResult = calculateScrapComparison(
+        selectedMissions,
+        allMissions,
+        equipmentMap,
+        categoryMap,
+        requirementCategoryGroupMap,
+    );
+    const combinedResult = calculateScrapList(
+        [selectedMissions.baseMission, ...selectedMissions.auxiliaryMissions],
+        allMissions,
+        equipmentMap,
+        categoryMap,
+        requirementCategoryGroupMap,
+    );
+
+    return {
+        scrapList: combinedResult.scrapList,
+        comparison: comparisonResult.comparison,
+        warnings: deduplicateWarnings([
+            ...combinedResult.warnings,
+            ...comparisonResult.warnings,
+        ]),
+    };
 }
 
 // --- WarningCollector ---
@@ -406,7 +501,7 @@ function generateScrapList(
             scrapList.push({
                 targetKind: REQUIREMENT_KIND.CATEGORY,
                 targetId: categoryId,
-                name: category.name + '（種別不問）',
+                name: category.name,
                 categoryName: category.name,
                 count,
             });
@@ -420,7 +515,7 @@ function generateScrapList(
             scrapList.push({
                 targetKind: REQUIREMENT_KIND.CATEGORY_GROUP,
                 targetId: categoryGroupId,
-                name: `${requirementCategoryGroup.name}（種別不問）`,
+                name: requirementCategoryGroup.name,
                 categoryName: requirementCategoryGroup.name,
                 count,
             });

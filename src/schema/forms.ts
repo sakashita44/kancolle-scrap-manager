@@ -5,7 +5,7 @@
 
 import { z } from 'zod/v4';
 import { safeString } from './base';
-import { LIMITS, PERIOD, REQUIREMENT_KIND } from './constants';
+import { LIMITS, PERIOD_ORDER, REQUIREMENT_KIND } from './constants';
 
 // --- 装備追加フォーム ---
 
@@ -62,21 +62,12 @@ export type RequirementFormValues = z.infer<typeof requirementFormSchema>;
 
 // --- 任務フォーム ---
 
-const periodValues = [
-    PERIOD.DAILY,
-    PERIOD.WEEKLY,
-    PERIOD.MONTHLY,
-    PERIOD.QUARTERLY,
-    PERIOD.YEARLY,
-    PERIOD.ONE_TIME,
-] as const;
-
 export const missionFormSchema = z.object({
     name: safeString.max(
         LIMITS.MISSION_NAME_MAX,
         `任務名は${LIMITS.MISSION_NAME_MAX}文字以内で入力してください`,
     ),
-    period: z.enum(periodValues, {
+    period: z.enum(PERIOD_ORDER, {
         error: '周期を選択してください',
     }),
     reqs: z

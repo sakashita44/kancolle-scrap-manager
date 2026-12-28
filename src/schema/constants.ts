@@ -5,6 +5,19 @@
 
 // --- スキーマバージョン ---
 
+export const APP_META = {
+    NAME: '艦これ 工廠任務廃棄マネージャー',
+    REPOSITORY_URL: 'https://github.com/sakashita44/kancolle-scrap-manager',
+    REPOSITORY_SLUG: 'sakashita44/kancolle-scrap-manager',
+} as const;
+
+export const FILTER_ALL = 'ALL' as const;
+
+export const SELECTION_QUERY_PARAMS = {
+    BASE: 'base',
+    AUX: 'aux',
+} as const;
+
 export const SCHEMA_VERSION = '2.0.0';
 
 // --- 周期 ---
@@ -20,16 +33,14 @@ export const PERIOD = {
 
 export type Period = (typeof PERIOD)[keyof typeof PERIOD];
 
-export const PERIOD_VALUES = Object.values(PERIOD);
-
-export const PERIOD_ORDER: readonly Period[] = [
+export const PERIOD_ORDER = [
     'Daily',
     'Weekly',
     'Monthly',
     'Quarterly',
     'Yearly',
     'OneTime',
-];
+] as const satisfies readonly Period[];
 
 // --- 要求装備の種別 ---
 
@@ -84,7 +95,6 @@ export const ID_PREFIX = {
 // --- ストレージキー ---
 
 export const STORAGE_KEYS = {
-    APP_VERSION: 'ksp_app_version',
     USER_CATEGORIES: 'ksp_user_categories',
     USER_EQUIPMENTS: 'ksp_user_equipments',
     USER_MISSIONS: 'ksp_user_missions',
@@ -92,7 +102,6 @@ export const STORAGE_KEYS = {
     ABOUT_SHOWN: 'ksp_about_shown',
     FILTER_PERIOD: 'ksp_filter_period',
     FILTER_CATEGORY: 'ksp_filter_category',
-    MISSION_LIST_EXPANDED: 'ksp_mission_list_expanded',
 } as const;
 
 // --- 制限値 ---

@@ -1,4 +1,8 @@
-import { LIMITS, type SelectedMissionEntry } from '../schema';
+import {
+    LIMITS,
+    SELECTION_QUERY_PARAMS,
+    type SelectedMissionEntry,
+} from '../schema';
 
 export interface ParsedSelectionParams {
     hasParams: boolean;
@@ -30,8 +34,8 @@ export function parseSelectionParams(
     validMissionIds: ReadonlySet<string>,
 ): ParsedSelectionParams {
     const params = new URLSearchParams(search);
-    const hasBaseParam = params.has('base');
-    const hasAuxParam = params.has('aux');
+    const hasBaseParam = params.has(SELECTION_QUERY_PARAMS.BASE);
+    const hasAuxParam = params.has(SELECTION_QUERY_PARAMS.AUX);
 
     if (!hasBaseParam && !hasAuxParam) {
         return {
@@ -44,8 +48,12 @@ export function parseSelectionParams(
     }
 
     const warnings: string[] = [];
-    const baseCandidates = splitMissionIds(params.getAll('base'));
-    const auxCandidates = splitMissionIds(params.getAll('aux'));
+    const baseCandidates = splitMissionIds(
+        params.getAll(SELECTION_QUERY_PARAMS.BASE),
+    );
+    const auxCandidates = splitMissionIds(
+        params.getAll(SELECTION_QUERY_PARAMS.AUX),
+    );
 
     if (baseCandidates.length > 1) {
         warnings.push(
@@ -126,7 +134,7 @@ export function buildSelectionSearch(selection: {
 
     if (selection.baseMission) {
         parts.push(
-            `base=${encodeURIComponent(selection.baseMission.missionId)}`,
+            `${SELECTION_QUERY_PARAMS.BASE}=${encodeURIComponent(selection.baseMission.missionId)}`,
         );
     }
 
@@ -134,7 +142,7 @@ export function buildSelectionSearch(selection: {
         const encodedAux = selection.auxiliaryMissions
             .map((entry) => encodeURIComponent(entry.missionId))
             .join(',');
-        parts.push(`aux=${encodedAux}`);
+        parts.push(`${SELECTION_QUERY_PARAMS.AUX}=${encodedAux}`);
     }
 
     return parts.length > 0 ? `?${parts.join('&')}` : '';

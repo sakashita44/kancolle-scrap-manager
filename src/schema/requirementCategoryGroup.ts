@@ -14,8 +14,7 @@ const requirementCategoryGroupIdSchema = z
             val.startsWith(ID_PREFIX.MASTER_REQUIREMENT_CATEGORY_GROUP) &&
             val.length > ID_PREFIX.MASTER_REQUIREMENT_CATEGORY_GROUP.length,
         {
-            message:
-                '要求カテゴリグループIDは m_rcg_ プレフィックス後に内容が必要です',
+            message: `要求カテゴリグループIDは ${ID_PREFIX.MASTER_REQUIREMENT_CATEGORY_GROUP} プレフィックス後に内容が必要です`,
         },
     );
 

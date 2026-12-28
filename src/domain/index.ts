@@ -1,16 +1,20 @@
 export {
     calculateScrapList,
     calculateScrapComparison,
+    calculateScrapOverview,
+    classifyComparisonStatus,
     type CalcWarning,
     type ScrapListItem,
     type ComparisonItem,
+    type ComparisonDisplayStatus,
 } from './scrapCalculation';
 
 export {
     analyzeCategoryDeletionImpact,
-    buildCategoryDeletionMessage,
     type CategoryDeletionImpact,
 } from './categoryOperations';
+
+export { matchesCategoryFilter } from './missionFilter';
 
 export {
     parseSelectionParams,
