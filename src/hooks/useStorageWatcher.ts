@@ -7,10 +7,11 @@ const WATCHED_KEYS: ReadonlySet<string> = new Set([
     STORAGE_KEYS.USER_EQUIPMENTS,
     STORAGE_KEYS.USER_MISSIONS,
     STORAGE_KEYS.CLEARED_MISSIONS,
+    STORAGE_KEYS.SCRAP_MEMOS,
 ]);
 
 /**
- * 同一オリジンの別タブ・別ウィンドウによる `localStorage` の変更を監視し、`syncFromStorage` で変更された監視対象キー（`event.key === null` の場合は全 4 キー）を再読み込みする。
+ * 同一オリジンの別タブ・別ウィンドウによる `localStorage` の変更を監視し、`syncFromStorage` で変更された監視対象キー（`event.key === null` の場合は全 5 キー）を再読み込みする。
  * `reconcileSelection` は `event.key === null` または `STORAGE_KEYS.USER_MISSIONS` の変更時にのみ実行する。
  */
 export function useStorageWatcher(): void {

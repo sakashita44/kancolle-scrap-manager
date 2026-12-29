@@ -90,6 +90,7 @@ export const ID_PREFIX = {
     USER_CATEGORY: 'u_cat_',
     USER_EQUIPMENT: 'u_eq_',
     USER_MISSION: 'u_ms_',
+    USER_MEMO: 'u_memo_',
 } as const;
 
 // --- ストレージキー ---
@@ -99,6 +100,7 @@ export const STORAGE_KEYS = {
     USER_EQUIPMENTS: 'ksp_user_equipments',
     USER_MISSIONS: 'ksp_user_missions',
     CLEARED_MISSIONS: 'ksp_cleared_missions',
+    SCRAP_MEMOS: 'ksp_scrap_memos',
     SELECTED_MISSIONS: 'ksp_selected_missions',
     ABOUT_SHOWN: 'ksp_about_shown',
     READ_NOTICE_IDS: 'ksp_read_notice_ids',
@@ -118,4 +120,10 @@ export const LIMITS = {
     REQUIREMENT_COUNT_MAX: 30,
     REQUIREMENTS_PER_MISSION_MAX: 10,
     SELECTED_MISSIONS_MAX: 8,
+    MEMO_MAX: 10,
+    MEMO_TITLE_MAX: 30,
+    MEMO_MISSIONS_MAX: 8,
+    MEMO_ENTRIES_MAX: 30,
+    MEMO_COUNT_MIN: 0,
+    MEMO_COUNT_MAX: 999,
 } as const;

@@ -61,6 +61,17 @@ export const missionIdSchema = createIdSchema(
     ID_PREFIX.USER_MISSION,
 );
 
+/** メモ ID スキーマ。マスタ定義は存在しないため、ユーザー用プレフィックス（`u_memo_`）で始まる場合のみ後続文字を必須とする（プレフィックスなしの非空文字列は許容する）。 */
+export const memoIdSchema = z
+    .string({ error: 'メモIDは必須です' })
+    .min(1, 'メモIDは必須です')
+    .refine(
+        (val) =>
+            !val.startsWith(ID_PREFIX.USER_MEMO) ||
+            val.length > ID_PREFIX.USER_MEMO.length,
+        { message: 'メモIDはプレフィックス後に内容が必要です' },
+    );
+
 /** 0以上の整数 */
 export const nonNegativeInteger = z
     .number({ error: '数値は必須です' })

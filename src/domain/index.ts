@@ -40,3 +40,18 @@ export {
     buildSelectionUrl,
     type ParsedSelectionParams,
 } from './selectionUrl';
+
+export {
+    calculateMemoMissionProgress,
+    collectNamedEquipmentIdsFromMissions,
+    mergeNamedEquipmentEntries,
+    getNextDefaultMemoTitle,
+    analyzeMemoDeletionImpact,
+    sortMemoEntries,
+    sortMemoMissionIds,
+    type MemoRequirementProgress,
+    type MemoMissionProgress,
+    type MemoDeletionTarget,
+    type MemoEntrySortOrder,
+    type MemoMissionSortOrder,
+} from './scrapMemo';

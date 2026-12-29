@@ -7,6 +7,8 @@ export {
     getRequirementDisplayName,
     formatRequirementLabel,
     formatRequirementWithCount,
+    formatMemoEntryLabel,
+    getMemoEntryDisplayLabel,
     buildCategoryDeletionMessage,
 } from './displayUtils';
 export {
