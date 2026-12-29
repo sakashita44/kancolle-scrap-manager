@@ -383,7 +383,7 @@ function ItemForm({
     );
 }
 
-const tabs = ['任務', '装備', 'カテゴリ'] as const;
+const tabs = ['任務', '装備', 'カテゴリ', '初期化'] as const;
 type Tab = (typeof tabs)[number];
 
 export function DataManager({ close }: { close: () => void }) {
@@ -395,6 +395,7 @@ export function DataManager({ close }: { close: () => void }) {
     const missions = useStore(selectAllMissions);
     const equipments = useStore(selectAllEquipments);
     const categories = useStore(selectAllCategories);
+    const clearedMissionIds = useStore((s) => s.clearedMissionIds);
     const scrapMemos = useStore((s) => s.scrapMemos);
     const categoryName = useStore(selectGetCategoryName);
     const swapUserCategoryOrder = useStore((s) => s.swapUserCategoryOrder);
@@ -408,8 +409,23 @@ export function DataManager({ close }: { close: () => void }) {
     const resetFilters = useStore((s) => s.resetFilters);
     const dataWarnings = useStore((s) => s.dataWarnings);
 
+    const userMissionCount = missions.filter(
+        (item) => item.source === SOURCE.USER,
+    ).length;
+    const userEquipmentCount = equipments.filter(
+        (item) => item.source === SOURCE.USER,
+    ).length;
+    const userCategoryCount = categories.filter(
+        (item) => item.source === SOURCE.USER,
+    ).length;
     const records: (Mission | Equipment | Category)[] =
-        tab === '任務' ? missions : tab === '装備' ? equipments : categories;
+        tab === '任務'
+            ? missions
+            : tab === '装備'
+              ? equipments
+              : tab === 'カテゴリ'
+                ? categories
+                : [];
     const items = records.filter((item) => item.source === SOURCE.USER);
     const swap =
         tab === '装備' ? swapUserEquipmentOrder : swapUserCategoryOrder;
@@ -511,98 +527,125 @@ export function DataManager({ close }: { close: () => void }) {
                 ))}
             </div>
             <Warnings messages={dataWarnings} />
-            <div className="spread mb-4">
-                <h3>
-                    自作{tab}（{items.length}件）
-                </h3>
-                {tab === '任務' && (
-                    <button
-                        className="button primary small"
-                        onClick={() => setEditor(null)}
-                    >
-                        <Plus />
-                        任務を追加
-                    </button>
-                )}
-            </div>
-            {tab !== '任務' && (
-                <ItemForm
-                    key={tab}
-                    equipment={tab === '装備'}
-                    notify={showToast}
-                />
-            )}
             <div role="status" aria-live="polite" aria-atomic="true">
                 {toastMessage && <p className="feedback">{toastMessage}</p>}
             </div>
-            {!items.length && (
-                <p className="empty">登録された自作{tab}はありません。</p>
-            )}
-            {items.map((item, i) => (
-                <div className="managed" key={item.id}>
-                    <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                            {'reqs' in item && (
-                                <PeriodLabel period={item.period} />
-                            )}
-                            <strong>{item.name}</strong>
-                        </div>
-                        {'reqs' in item && <Requirements mission={item} />}
-                        {'categoryId' in item && (
-                            <p className="muted">
-                                {categoryName(item.categoryId)}
-                            </p>
+            {tab === '初期化' ? (
+                <div className="reset-panel">
+                    <h3>ユーザーデータの初期化</h3>
+                    <p className="muted">
+                        ブラウザに保存されているユーザーデータを初期化します。公式のマスタデータは残ります。この操作は取り消せません。
+                    </p>
+                    <ul className="reset-targets">
+                        <li>自作任務（{userMissionCount}件）</li>
+                        <li>自作装備（{userEquipmentCount}件）</li>
+                        <li>自作カテゴリ（{userCategoryCount}件）</li>
+                        <li>クリア状況（{clearedMissionIds.length}件）</li>
+                        <li>廃棄メモ（{scrapMemos.length}件）</li>
+                        <li>選択中の任務・絞り込み設定</li>
+                    </ul>
+                    <div className="reset-panel-actions">
+                        <button
+                            className="button danger"
+                            onClick={() => setReset(true)}
+                        >
+                            ユーザーデータをすべて初期化
+                        </button>
+                    </div>
+                </div>
+            ) : (
+                <>
+                    <div className="spread mb-4">
+                        <h3>
+                            自作{tab}（{items.length}件）
+                        </h3>
+                        {tab === '任務' && (
+                            <button
+                                className="button primary small"
+                                onClick={() => setEditor(null)}
+                            >
+                                <Plus />
+                                任務を追加
+                            </button>
                         )}
                     </div>
-                    {'reqs' in item ? (
-                        <button
-                            className="icon-button"
-                            aria-label={item.name + 'を編集'}
-                            title="編集"
-                            onClick={() => setEditor(item)}
-                        >
-                            <Pencil />
-                        </button>
-                    ) : (
-                        <>
-                            <button
-                                className="icon-button"
-                                disabled={i === 0}
-                                aria-label={item.name + 'を上へ移動'}
-                                title="上へ移動"
-                                onClick={() => swap(item.id, items[i - 1].id)}
-                            >
-                                <ArrowUp />
-                            </button>
-                            <button
-                                className="icon-button"
-                                disabled={i === items.length - 1}
-                                aria-label={item.name + 'を下へ移動'}
-                                title="下へ移動"
-                                onClick={() => swap(item.id, items[i + 1].id)}
-                            >
-                                <ArrowDown />
-                            </button>
-                        </>
+                    {tab !== '任務' && (
+                        <ItemForm
+                            key={tab}
+                            equipment={tab === '装備'}
+                            notify={showToast}
+                        />
                     )}
-                    <button
-                        className="icon-button destructive"
-                        aria-label={item.name + 'を削除'}
-                        title="削除"
-                        onClick={() => setRemoving(item.id)}
-                    >
-                        <Trash2 />
-                    </button>
-                </div>
-            ))}
-            <div className="reset-data">
-                <button
-                    className="subtle destructive"
-                    onClick={() => setReset(true)}
-                >
-                    ユーザーデータをすべて初期化
-                </button>
-            </div>
+                    {!items.length && (
+                        <p className="empty">
+                            登録された自作{tab}はありません。
+                        </p>
+                    )}
+                    {items.map((item, i) => (
+                        <div className="managed" key={item.id}>
+                            <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    {'reqs' in item && (
+                                        <PeriodLabel period={item.period} />
+                                    )}
+                                    <strong>{item.name}</strong>
+                                </div>
+                                {'reqs' in item && (
+                                    <Requirements mission={item} />
+                                )}
+                                {'categoryId' in item && (
+                                    <p className="muted">
+                                        {categoryName(item.categoryId)}
+                                    </p>
+                                )}
+                            </div>
+                            {'reqs' in item ? (
+                                <button
+                                    className="icon-button"
+                                    aria-label={item.name + 'を編集'}
+                                    title="編集"
+                                    onClick={() => setEditor(item)}
+                                >
+                                    <Pencil />
+                                </button>
+                            ) : (
+                                <>
+                                    <button
+                                        className="icon-button"
+                                        disabled={i === 0}
+                                        aria-label={item.name + 'を上へ移動'}
+                                        title="上へ移動"
+                                        onClick={() =>
+                                            swap(item.id, items[i - 1].id)
+                                        }
+                                    >
+                                        <ArrowUp />
+                                    </button>
+                                    <button
+                                        className="icon-button"
+                                        disabled={i === items.length - 1}
+                                        aria-label={item.name + 'を下へ移動'}
+                                        title="下へ移動"
+                                        onClick={() =>
+                                            swap(item.id, items[i + 1].id)
+                                        }
+                                    >
+                                        <ArrowDown />
+                                    </button>
+                                </>
+                            )}
+                            <button
+                                className="icon-button destructive"
+                                aria-label={item.name + 'を削除'}
+                                title="削除"
+                                onClick={() => setRemoving(item.id)}
+                            >
+                                <Trash2 />
+                            </button>
+                        </div>
+                    ))}
+                </>
+            )}
             {editor !== undefined && (
                 <MissionEditor
                     mission={editor}
@@ -610,7 +653,7 @@ export function DataManager({ close }: { close: () => void }) {
                     notify={showToast}
                 />
             )}
-            {target && (
+            {target && tab !== '初期化' && (
                 <Confirm
                     title={tab + 'を削除'}
                     message={deletionMessage(target.id, target.name)}

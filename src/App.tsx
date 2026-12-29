@@ -141,7 +141,7 @@ export function App() {
                             className="manage"
                             onClick={() => setPanel('data')}
                             aria-label="データ管理"
-                            title="自作の任務・装備・カテゴリを管理"
+                            title="自作データの管理・初期化"
                         >
                             <Database />
                             <span>データ管理</span>
