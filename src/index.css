@@ -459,11 +459,26 @@ main.frame > .warnings {
     background: var(--tint);
 }
 
+.filter-clear {
+    height: 36px;
+    font-weight: 500;
+    font-size: 12.5px;
+    gap: 4px;
+    color: var(--muted);
+}
+
+.filter-clear:disabled {
+    opacity: 0.45;
+    border-color: var(--line);
+}
+
 .active-categories {
     display: flex;
     flex-wrap: wrap;
     gap: 5px;
-    margin-top: 8px;
+    padding: 7px 12px;
+    background: var(--soft);
+    border-bottom: 1px solid var(--line);
 }
 
 .active-categories button {
@@ -525,16 +540,6 @@ main.frame > .warnings {
 
 .toggle input:checked + span::before {
     transform: translateX(14px);
-}
-
-.filter-summary {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 6px;
-}
-
-.filter-summary svg {
-    width: 13px;
 }
 
 .list-panel {
@@ -1415,15 +1420,6 @@ main.frame > .warnings {
     font-size: 12.5px;
 }
 
-.feedback {
-    margin: 8px 0;
-    padding: 7px 10px;
-    color: var(--brand);
-    background: var(--tint);
-    border: 1px solid color-mix(in srgb, var(--brand) 25%, transparent);
-    font-size: 12.5px;
-}
-
 body:has(dialog[open]) {
     overflow: hidden;
 }
@@ -1432,11 +1428,23 @@ dialog {
     border: 1px solid var(--border);
     border-radius: 0;
     padding: 0;
+    /* ブラウザ既定の margin: auto は上下中央揃えのため、内容量の増減でヘッダー位置が動く。上端基準で下方向へのみ伸縮させ、max-height は上下対称の余白を差し引く */
+    margin: min(8dvh, 72px) auto auto;
     width: min(92vw, 520px);
     max-width: 100%;
-    max-height: 90dvh;
+    max-height: calc(100dvh - min(16dvh, 144px));
     color: var(--text);
     background: var(--surface);
+}
+
+/* トップレイヤーの <dialog> は背面ドックを覆うため、.toast のドック高分の下余白を打ち消して画面下端基準に戻す */
+dialog .toast {
+    bottom: calc(24px + env(safe-area-inset-bottom));
+}
+
+/* タブ切り替え時の内容量差によるモーダル高さの跳ねを抑える */
+.dialog-body:has(> .manager-tabs) {
+    min-height: min(380px, 60dvh);
 }
 
 dialog.wide {
@@ -2138,6 +2146,10 @@ dialog::backdrop {
 }
 
 @media (max-width: 720px) {
+    dialog {
+        margin: 16px auto auto;
+        max-height: calc(100dvh - 32px);
+    }
     .site-header h1 {
         font-size: 14.5px;
     }

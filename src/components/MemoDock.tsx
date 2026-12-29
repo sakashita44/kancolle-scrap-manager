@@ -1132,7 +1132,7 @@ export function MemoModal({ close }: { close: () => void }) {
     };
 
     return (
-        <Modal title="廃棄メモ" close={close} wide>
+        <Modal title="廃棄メモ" close={close} wide toastMessage={toastMessage}>
             <div className="memo-modal-tabs">
                 <MemoIndexTabs
                     memos={scrapMemos}
@@ -1163,15 +1163,6 @@ export function MemoModal({ close }: { close: () => void }) {
                     </button>
                 </div>
             )}
-            {/* HTML の <dialog>.showModal() はトップレイヤーに描画され、z-index を問わず App 側の .toast を覆うため、モーダル内に専用のトーストを描画する */}
-            <div
-                className="toast-region"
-                role="status"
-                aria-live="polite"
-                aria-atomic="true"
-            >
-                {toastMessage && <div className="toast">{toastMessage}</div>}
-            </div>
         </Modal>
     );
 }

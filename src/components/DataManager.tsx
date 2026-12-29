@@ -514,7 +514,12 @@ export function DataManager({ close }: { close: () => void }) {
     }
 
     return (
-        <Modal title="データ管理" close={close} wide>
+        <Modal
+            title="データ管理"
+            close={close}
+            wide
+            toastMessage={toastMessage}
+        >
             <div className="manager-tabs">
                 {tabs.map((t) => (
                     <button
@@ -527,9 +532,6 @@ export function DataManager({ close }: { close: () => void }) {
                 ))}
             </div>
             <Warnings messages={dataWarnings} />
-            <div role="status" aria-live="polite" aria-atomic="true">
-                {toastMessage && <p className="feedback">{toastMessage}</p>}
-            </div>
             {tab === '初期化' ? (
                 <div className="reset-panel">
                     <h3>ユーザーデータの初期化</h3>

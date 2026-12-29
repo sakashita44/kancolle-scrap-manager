@@ -8,17 +8,20 @@ export type Notify = (message: string) => void;
 /**
  * HTML の `<dialog>` を `showModal()` で表示する共通モーダル。
  * マウント時に開きアンマウント時に閉じるため、呼び出し側で表示状態を条件分岐してマウントする。
+ * `showModal()` 中は背面の要素がトップレイヤーの下かつ `inert` になり `<dialog>` 外のトーストが表示・読み上げともに遮られるため、モーダル内の操作通知には `toastMessage` を渡す。
  */
 export function Modal({
     title,
     close,
     children,
     wide = false,
+    toastMessage,
 }: {
     title: string;
     close: () => void;
     children: ReactNode;
     wide?: boolean;
+    toastMessage?: string | null;
 }) {
     const ref = useRef<HTMLDialogElement>(null);
     const backdropPressed = useRef(false);
@@ -65,6 +68,15 @@ export function Modal({
                     </button>
                 </header>
                 <div className="dialog-body">{children}</div>
+            </div>
+            {/* ライブリージョン（role="status" / aria-live="polite"）はメッセージと同時に追加すると支援技術が読み上げない場合があるため、空でも常設する */}
+            <div
+                className="toast-region"
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+            >
+                {toastMessage && <div className="toast">{toastMessage}</div>}
             </div>
         </dialog>
     );
