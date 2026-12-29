@@ -222,11 +222,12 @@ describe('calculateScrapList', () => {
         );
 
         expect(scrapList).toHaveLength(0);
-        expect(
-            warnings.some((w) =>
-                w.message.includes('カテゴリIDがすべて無効です'),
-            ),
-        ).toBe(true);
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toMatchObject({
+            type: 'warning',
+            missionId: 'm0',
+            message: expect.stringContaining('m_rcg_invalid'),
+        });
     });
 
     it('categoryGroup内に無効カテゴリIDが一部含まれても有効カテゴリ分で包含解決する', () => {
@@ -236,7 +237,7 @@ describe('calculateScrapList', () => {
                 {
                     id: 'm_rcg_partial',
                     name: '部分無効グループ',
-                    categoryIds: [catGun.id, 'cat_missing_1'],
+                    categoryIds: [catGun.id, 'cat_missing_1', 'cat_missing_2'],
                     order: 100,
                     source: SOURCE.MASTER,
                 },
@@ -251,11 +252,15 @@ describe('calculateScrapList', () => {
         expect(
             scrapList.find((i) => i.targetId === 'm_rcg_partial')?.count,
         ).toBe(3);
-        expect(
-            warnings.some((w) =>
-                w.message.includes('存在しないカテゴリIDが含まれています'),
-            ),
-        ).toBe(true);
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toMatchObject({
+            type: 'warning',
+            missionId: 'm0',
+        });
+        expect(warnings[0].message).toContain('m_rcg_partial');
+        expect(warnings[0].message).toContain('cat_missing_1');
+        expect(warnings[0].message).toContain('cat_missing_2');
+        expect(warnings[0].message).not.toContain(catGun.id);
     });
 
     it('存在しない任務ID・装備ID・カテゴリIDを除外し有効要求のみ計算して警告を返す', () => {

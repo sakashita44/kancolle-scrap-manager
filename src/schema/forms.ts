@@ -43,8 +43,8 @@ const requirementKindValues = [
 export const requirementFormSchema = z.object({
     kind: z.enum(requirementKindValues),
     id: z
-        .string({ error: '要求装備を選択してください' })
-        .min(1, '要求装備を選択してください'),
+        .string({ error: '廃棄装備を選択してください' })
+        .min(1, '廃棄装備を選択してください'),
     count: z.coerce
         .number({ error: '必要数を入力してください' })
         .int('整数で入力してください')
@@ -72,10 +72,10 @@ export const missionFormSchema = z.object({
     }),
     reqs: z
         .array(requirementFormSchema)
-        .min(1, '要求装備は少なくとも1件必要です')
+        .min(1, '廃棄装備は1件以上指定してください')
         .max(
             LIMITS.REQUIREMENTS_PER_MISSION_MAX,
-            `要求装備は最大${LIMITS.REQUIREMENTS_PER_MISSION_MAX}件までです`,
+            `廃棄装備は最大${LIMITS.REQUIREMENTS_PER_MISSION_MAX}件までです`,
         )
         .refine(
             (reqs) => {
@@ -84,7 +84,10 @@ export const missionFormSchema = z.object({
                     .map((r) => `${r.kind}:${r.id}`);
                 return ids.length === new Set(ids).size;
             },
-            { message: '同じ要求(kind+ID)が複数回選択されています' },
+            {
+                message:
+                    '同じ廃棄装備が重複しています。選び直すか、行を削除してください。',
+            },
         ),
 });
 

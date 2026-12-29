@@ -70,7 +70,7 @@ export function calculateScrapOverview(
 
     if (totalCount > LIMITS.SELECTED_MISSIONS_MAX) {
         collector.addError(
-            `選択可能な任務数は最大${LIMITS.SELECTED_MISSIONS_MAX}件です`,
+            `選択可能な任務数は最大${LIMITS.SELECTED_MISSIONS_MAX}件です。`,
         );
         return {
             scrapList: [],

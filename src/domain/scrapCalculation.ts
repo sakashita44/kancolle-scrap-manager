@@ -93,7 +93,7 @@ export function expandRequirements(
 
         if (!mission) {
             collector.addWarning(
-                `任務ID "${selected.missionId}" が見つかりません`,
+                `任務ID "${selected.missionId}" が見つかりません。`,
                 { missionId: selected.missionId },
             );
             continue;
@@ -128,7 +128,7 @@ export function validateRequirements(
         if (req.kind === REQUIREMENT_KIND.CATEGORY) {
             if (!lookup.categories.has(req.targetId)) {
                 collector.addWarning(
-                    `カテゴリID "${req.targetId}" が存在しません`,
+                    `カテゴリID "${req.targetId}" が見つかりません。`,
                     {
                         missionId: req.missionId,
                         missionName: req.missionName,
@@ -139,7 +139,7 @@ export function validateRequirements(
         } else if (req.kind === REQUIREMENT_KIND.EQUIPMENT) {
             if (!lookup.equipments.has(req.targetId)) {
                 collector.addWarning(
-                    `装備ID "${req.targetId}" が存在しません`,
+                    `装備ID "${req.targetId}" が見つかりません。`,
                     {
                         missionId: req.missionId,
                         missionName: req.missionName,
@@ -152,7 +152,7 @@ export function validateRequirements(
                 lookup.requirementCategoryGroups.get(req.targetId);
             if (!requirementCategoryGroup) {
                 collector.addWarning(
-                    `要求カテゴリグループID "${req.targetId}" が存在しません`,
+                    `複合カテゴリID "${req.targetId}" が見つかりません。`,
                     {
                         missionId: req.missionId,
                         missionName: req.missionName,
@@ -162,7 +162,7 @@ export function validateRequirements(
             }
             if (requirementCategoryGroup.categoryIds.length === 0) {
                 collector.addWarning(
-                    `要求カテゴリグループID "${req.targetId}" にカテゴリが含まれていません`,
+                    `複合カテゴリID "${req.targetId}" にカテゴリが含まれていません。`,
                     {
                         missionId: req.missionId,
                         missionName: req.missionName,
@@ -181,7 +181,7 @@ export function validateRequirements(
                 );
             if (!hasValidCategoryId) {
                 collector.addWarning(
-                    `要求カテゴリグループID "${req.targetId}" のカテゴリIDがすべて無効です`,
+                    `複合カテゴリID "${req.targetId}" のカテゴリがすべて無効です。`,
                     {
                         missionId: req.missionId,
                         missionName: req.missionName,
@@ -192,7 +192,7 @@ export function validateRequirements(
 
             if (missingCategoryIds.length > 0) {
                 collector.addWarning(
-                    `要求カテゴリグループID "${req.targetId}" に存在しないカテゴリIDが含まれています（無効IDは計算から除外）: ${missingCategoryIds.join(', ')}`,
+                    `複合カテゴリID "${req.targetId}" に存在しないカテゴリが含まれています（無効なIDは計算から除外しました）: ${missingCategoryIds.join(', ')}`,
                     {
                         missionId: req.missionId,
                         missionName: req.missionName,
@@ -403,7 +403,7 @@ export function calculateScrapList(
 
     if (selectedMissions.length > LIMITS.SELECTED_MISSIONS_MAX) {
         collector.addError(
-            `選択可能な任務数は最大${LIMITS.SELECTED_MISSIONS_MAX}件です`,
+            `選択可能な任務数は最大${LIMITS.SELECTED_MISSIONS_MAX}件です。`,
         );
         return { scrapList: [], warnings: collector.getAll() };
     }

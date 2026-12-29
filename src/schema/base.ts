@@ -11,8 +11,8 @@ const DANGEROUS_PATTERN = /<script|<iframe|javascript:|on\w+=/i;
 
 /** XSS安全な文字列（1文字以上） */
 export const safeString = z
-    .string({ error: '入力は必須です' })
-    .min(1, '入力は必須です')
+    .string({ error: '入力してください' })
+    .min(1, '入力してください')
     .refine((val) => !DANGEROUS_PATTERN.test(val), {
         message: 'HTMLタグやスクリプトは使用できません',
     });

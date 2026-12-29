@@ -1,5 +1,7 @@
 export { cn } from './cn';
 export {
+    PERIOD_LABELS,
+    getPeriodLabel,
     encodeRequirementKey,
     decodeRequirementKey,
     getRequirementDisplayName,

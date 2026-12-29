@@ -114,7 +114,7 @@ export function useMissionForm({
             ? allMissions.filter((m) => m.id !== editingMission!.id)
             : allMissions;
         const isDuplicate = missionsToCheck.some((m) => m.name === name.trim());
-        return isDuplicate ? '同じ名前の任務が既に存在します' : null;
+        return isDuplicate ? '同じ名前の任務がすでに登録されています' : null;
     }, [watchedValues.name, allMissions, isEditMode, editingMission]);
 
     // 要求装備の選択肢をグループ化（optgroup用）
