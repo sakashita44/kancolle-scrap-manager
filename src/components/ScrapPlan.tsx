@@ -121,7 +121,13 @@ function Candidates({ close }: { close: () => void }) {
     const { showToast, toastMessage } = useToast();
 
     return (
-        <Modal title="同時に廃棄できる任務" close={close} wide>
+        <Modal
+            title="同時に廃棄できる任務"
+            close={close}
+            wide
+            anchor="top"
+            toastMessage={toastMessage}
+        >
             <div className="spread mb-2">
                 <span className="muted">
                     選択中の任務と重複する装備を太字で表示
@@ -161,9 +167,6 @@ function Candidates({ close }: { close: () => void }) {
                     件に達しています。追加するには選択中の任務を解除してください。
                 </p>
             )}
-            <div role="status" aria-live="polite" aria-atomic="true">
-                {toastMessage && <p className="feedback">{toastMessage}</p>}
-            </div>
             {!visible.length && (
                 <p className="empty">該当する任務はありません。</p>
             )}
@@ -923,19 +926,13 @@ export function ScrapPlan({
                 </button>
             </div>
             {open && (
-                <Modal title="廃棄計画" close={() => setOpen(false)}>
+                <Modal
+                    title="廃棄計画"
+                    close={() => setOpen(false)}
+                    anchor="top"
+                    toastMessage={toastMessage}
+                >
                     <PlanContent plan={plan} notify={showToast} />
-                    {/* HTML の <dialog>.showModal() はトップレイヤーに描画され、z-index を問わず App 側の .toast を覆うため、モーダル内に専用のトーストを描画する */}
-                    <div
-                        className="toast-region"
-                        role="status"
-                        aria-live="polite"
-                        aria-atomic="true"
-                    >
-                        {toastMessage && (
-                            <div className="toast">{toastMessage}</div>
-                        )}
-                    </div>
                 </Modal>
             )}
         </>

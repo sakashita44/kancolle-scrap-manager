@@ -58,13 +58,15 @@ function PeriodReset({ close }: { close: () => void }) {
     );
 
     return (
-        <Modal title="クリア状況をリセット" close={close}>
+        <Modal
+            title="クリア状況をリセット"
+            close={close}
+            anchor="top"
+            toastMessage={toastMessage}
+        >
             <p className="muted mb-4">
                 周期ごとにクリア済みの任務を未クリアにします。選択中の任務はそのまま残ります。
             </p>
-            <div role="status" aria-live="polite" aria-atomic="true">
-                {toastMessage && <p className="feedback">{toastMessage}</p>}
-            </div>
             <ul className="reset-list">
                 {stats.map(({ period, total, clearedCount }) => (
                     <li key={period} className="reset-row">
@@ -274,6 +276,9 @@ export function MissionList({ notify }: { notify: Notify }) {
     }, [selected.length, baseMission, auxiliaryMissions, missions, lookup]);
 
     const full = selected.length >= LIMITS.SELECTED_MISSIONS_MAX;
+    const hasActiveFilter = Boolean(
+        filterText || filterCategories.size > 0 || filterPeriods.size > 0,
+    );
     const words = normalize(filterText).trim().split(/\s+/).filter(Boolean);
     const searches = words.map((word) => ({
         word,
@@ -346,6 +351,17 @@ export function MissionList({ notify }: { notify: Notify }) {
                             ' (' + filterCategories.size + ')'}
                         <ChevronDown />
                     </button>
+                    {/* 絞り込みの適用・解除で .search の幅や折り返しが変わらないよう、未適用時も非表示にせず disabled で常設する */}
+                    <button
+                        className="button filter-clear"
+                        disabled={!hasActiveFilter}
+                        title="検索・絞り込みを解除"
+                        aria-label="検索・絞り込みを解除"
+                        onClick={resetFilters}
+                    >
+                        <X />
+                        <span>解除</span>
+                    </button>
                     <label className="toggle">
                         <input
                             type="checkbox"
@@ -357,34 +373,6 @@ export function MissionList({ notify }: { notify: Notify }) {
                         クリア済みを隠す
                     </label>
                 </div>
-                {filterCategories.size > 0 && (
-                    <div className="active-categories">
-                        {[...filterCategories].map((id) => (
-                            <button
-                                key={id}
-                                onClick={() =>
-                                    setFilterCategories(
-                                        toggled(filterCategories, id),
-                                    )
-                                }
-                            >
-                                {lookup.categories.get(id)?.name ??
-                                    '削除済みカテゴリ'}
-                                <X />
-                            </button>
-                        ))}
-                    </div>
-                )}
-                {(filterText ||
-                    filterCategories.size > 0 ||
-                    filterPeriods.size > 0) && (
-                    <div className="filter-summary">
-                        <button className="text-button" onClick={resetFilters}>
-                            <X />
-                            検索・絞り込みを解除
-                        </button>
-                    </div>
-                )}
             </div>
             <div className="list-panel">
                 <div
@@ -410,6 +398,25 @@ export function MissionList({ notify }: { notify: Notify }) {
                         </button>
                     ))}
                 </div>
+                {/* カテゴリ絞り込みチップの増減で .catalog-controls や .periods の位置が上下にずれないよう、.periods の直下に配置する */}
+                {filterCategories.size > 0 && (
+                    <div className="active-categories">
+                        {[...filterCategories].map((id) => (
+                            <button
+                                key={id}
+                                onClick={() =>
+                                    setFilterCategories(
+                                        toggled(filterCategories, id),
+                                    )
+                                }
+                            >
+                                {lookup.categories.get(id)?.name ??
+                                    '削除済みカテゴリ'}
+                                <X />
+                            </button>
+                        ))}
+                    </div>
+                )}
                 <div className="row-head">
                     <span>選択</span>
                     <span>周期</span>
