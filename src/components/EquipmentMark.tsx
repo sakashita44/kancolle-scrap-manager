@@ -48,7 +48,7 @@ function MachineGunSvg({ color }: { color: string }) {
         <svg aria-hidden="true" viewBox="0 0 22 22" className="mark">
             <path
                 fill={color}
-                d="M2 17h16v3H2zM5 16l-2-6 3-2L4 2l2-1 3 6 2-1-1-5h2l2 5h2l1 5-4 5zM17 6l2-5 2 1-2 7z"
+                d="M2 17.5h14v2H2zM5.5 17.5 7.5 13h3l2 4.5zM4 12.5 8.5 8l4 4-3 2.5-4-.5zM8 8.2 17.5 1.2l1.1 1.5-9.5 7zM10.1 11l9.5-7 1.1 1.5-9.5 7z"
             />
         </svg>
     );

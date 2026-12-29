@@ -181,15 +181,18 @@ export function App() {
                         <h3>基本の使い方</h3>
                         <ol className="list-decimal pl-5 space-y-2">
                             <li>
-                                任務を最大 8
-                                件選ぶと、重複を除いた最小の廃棄数が計算されます。「種別不問」は該当カテゴリのどの装備でも構いません。
+                                任務一覧から任務を選ぶと「選択中の任務」へ追加され、「廃棄リスト」に必要な廃棄数が計算されます。
                             </li>
                             <li>
-                                選択済みの任務にある旗ボタンで 1
-                                件をベース任務に設定すると、他任務の廃棄でどれだけ達成できるか比較できます。
+                                「選択中の任務」の旗アイコンからベース任務を設定すると、他の選択中任務の廃棄でどこまで達成できるかを確認できます。
                             </li>
                             <li>
-                                任務行右端のボタンでクリア状況を記録できます。クリア済みの任務も選択できます。
+                                任務を選択した状態で「同時に廃棄できる任務」を開くと、重複して消化できる候補を確認できます。「クリア済み」にした任務は候補に表示されません。
+                            </li>
+                            <li>
+                                「廃棄リスト」の下にある「選択状態をコピー」で共有用
+                                URL を、「計算結果をコピー」で JSON
+                                形式の結果をコピーできます。自作した任務や装備は、同じブラウザでないと復元できません。
                             </li>
                         </ol>
                         <p className="muted">
@@ -198,8 +201,7 @@ export function App() {
                         </p>
                         <h3>{APP_META.NAME}</h3>
                         <p className="tabular-nums">
-                            バージョン {__APP_VERSION__} / マスタ更新日{' '}
-                            {metadata.updatedAt} / ライセンス: MIT License
+                            マスタデータ更新日: {metadata.updatedAt}
                         </p>
                         <p>
                             データの処理と保存はブラウザ内で完結し、外部へ送信しません。選択状態と絞り込みはタブごとに保持され、自作データとクリア状況は同一ブラウザ内で共有されます。
@@ -207,17 +209,16 @@ export function App() {
                         <p className="guide-warning">
                             シークレットモード（プライベートブラウジング）ではブラウザを閉じるとデータが消失します。通常モードでの利用を推奨します。
                         </p>
-                        <p>
-                            選択状態の URL には任務の ID
-                            が含まれます。自作任務は同じ ID
-                            のデータがある環境でのみ復元できます。
-                        </p>
                         <h3>免責事項</h3>
                         <p className="muted">
                             本アプリの使用によって生じたいかなる損害に対しても、開発者は一切の責任を負いません。本アプリは「現状のまま（AS
                             IS）」提供され、いかなる保証も伴いません。
                         </p>
-                        <div className="flex gap-5">
+                        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                            <span className="muted tabular-nums">
+                                v{__APP_VERSION__}
+                            </span>
+                            <span className="muted">MIT License</span>
                             <a
                                 href={import.meta.env.BASE_URL + 'llms.txt'}
                                 target="_blank"
