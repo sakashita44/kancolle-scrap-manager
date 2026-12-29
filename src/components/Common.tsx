@@ -21,6 +21,7 @@ export function Modal({
     wide?: boolean;
 }) {
     const ref = useRef<HTMLDialogElement>(null);
+    const backdropPressed = useRef(false);
     const labelId = useId();
     useLayoutEffect(() => {
         const dialog = ref.current;
@@ -34,13 +35,21 @@ export function Modal({
             className={wide ? 'wide' : ''}
             aria-labelledby={labelId}
             // HTML の <dialog> は Esc で既定のまま閉じると React の状態とずれるため、cancel を抑止して親の close に委ねる
+            // 子要素（<input type="file"> など bubbles: true の要素）やネストされた <dialog> の cancel で誤って閉じないよう、自身発火かつ伝播抑止で扱う
             onCancel={(event) => {
                 event.preventDefault();
-                close();
+                event.stopPropagation();
+                if (event.target === ref.current) close();
+            }}
+            // ダイアログ内で押下しドラッグして背景で離した場合も click の target が <dialog> になるため、押下起点も確認する
+            onPointerDown={(event) => {
+                backdropPressed.current = event.target === ref.current;
             }}
             // showModal() 時は ::backdrop のクリックも <dialog> 自体が target になる。padding: 0 かつ内側を .dialog-content で覆う前提で外側クリックを判定する
             onClick={(event) => {
-                if (event.target === ref.current) close();
+                if (backdropPressed.current && event.target === ref.current)
+                    close();
+                backdropPressed.current = false;
             }}
         >
             <div className="dialog-content">

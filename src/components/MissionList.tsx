@@ -1,5 +1,6 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { ArrowUp, Check, ChevronDown, Search, X } from 'lucide-react';
+import { useToast } from '../hooks';
 import {
     collectSelectedRequirementTargets,
     isRequirementOverlapping,
@@ -36,11 +37,12 @@ function toggled(values: Set<string>, id: string) {
     return next;
 }
 
-function PeriodReset({ close, notify }: { close: () => void; notify: Notify }) {
+function PeriodReset({ close }: { close: () => void }) {
     const missions = useStore(selectAllMissions);
     const cleared = useStore(selectClearedMissionIdSet);
     const reset = useStore((s) => s.resetClearedByPeriod);
     const [confirming, setConfirming] = useState<Period | null>(null);
+    const { toastMessage, showToast } = useToast();
 
     const stats = useMemo(
         () =>
@@ -60,6 +62,9 @@ function PeriodReset({ close, notify }: { close: () => void; notify: Notify }) {
             <p className="muted mb-4">
                 周期ごとにクリア済みの任務を未クリアにします。選択中の任務はそのまま残ります。
             </p>
+            <div role="status" aria-live="polite" aria-atomic="true">
+                {toastMessage && <p className="feedback">{toastMessage}</p>}
+            </div>
             <ul className="reset-list">
                 {stats.map(({ period, total, clearedCount }) => (
                     <li key={period} className="reset-row">
@@ -82,10 +87,12 @@ function PeriodReset({ close, notify }: { close: () => void; notify: Notify }) {
                                     <button
                                         className="button danger small"
                                         onClick={() => {
-                                            reset(period);
+                                            const saved = reset(period);
                                             setConfirming(null);
-                                            notify(
-                                                `${getPeriodLabel(period)}の${clearedCount}件を未クリアにしました`,
+                                            showToast(
+                                                saved
+                                                    ? `${getPeriodLabel(period)}の${clearedCount}件を未クリアにしました`
+                                                    : `${getPeriodLabel(period)}の${clearedCount}件を未クリアにしましたが、保存できませんでした（再読み込みすると元に戻ります）`,
                                             );
                                         }}
                                     >
@@ -218,7 +225,6 @@ const normalize = (s: string) => s.normalize('NFKC').toLowerCase();
 
 export function MissionList({ notify }: { notify: Notify }) {
     const [dialog, setDialog] = useState<'categories' | 'reset' | null>(null);
-    const search = useRef<HTMLInputElement>(null);
     const [showTop, setShowTop] = useState(false);
 
     useEffect(() => {
@@ -321,7 +327,6 @@ export function MissionList({ notify }: { notify: Notify }) {
                     <div className="search">
                         <Search />
                         <input
-                            ref={search}
                             type="search"
                             aria-label="任務名・装備名・カテゴリで検索"
                             placeholder="任務名・装備名・カテゴリで検索"
@@ -475,11 +480,17 @@ export function MissionList({ notify }: { notify: Notify }) {
                                     title={clearLabel}
                                     aria-pressed={done}
                                     onClick={() => {
-                                        toggleMissionCleared(m.id);
+                                        const saved = toggleMissionCleared(
+                                            m.id,
+                                        );
                                         notify(
-                                            done
-                                                ? '未クリアにしました'
-                                                : 'クリア済みにしました',
+                                            saved
+                                                ? done
+                                                    ? '未クリアにしました'
+                                                    : 'クリア済みにしました'
+                                                : done
+                                                  ? '未クリアにしましたが、保存できませんでした（再読み込みすると元に戻ります）'
+                                                  : 'クリア済みにしましたが、保存できませんでした（再読み込みすると元に戻ります）',
                                         );
                                     }}
                                 >
@@ -522,9 +533,7 @@ export function MissionList({ notify }: { notify: Notify }) {
                 </button>
             )}
             {dialog === 'categories' && <CategoryPicker close={close} />}
-            {dialog === 'reset' && (
-                <PeriodReset close={close} notify={notify} />
-            )}
+            {dialog === 'reset' && <PeriodReset close={close} />}
         </section>
     );
 }

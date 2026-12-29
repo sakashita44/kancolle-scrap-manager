@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
     ChevronRight,
     ChevronUp,
@@ -96,8 +96,17 @@ function Candidates({ close }: { close: () => void }) {
         return counts;
     }, [entries]);
 
+    const effectivePeriod =
+        period && (periodCounts.get(period) ?? 0) > 0 ? period : '';
+
+    useEffect(() => {
+        if (period && (periodCounts.get(period) ?? 0) === 0) {
+            setPeriod('');
+        }
+    }, [period, periodCounts]);
+
     const visible = entries.filter(
-        (e) => !period || e.mission.period === period,
+        (e) => !effectivePeriod || e.mission.period === effectivePeriod,
     );
     const full = selected.length >= max;
     const { showToast, toastMessage } = useToast();
@@ -118,7 +127,7 @@ function Candidates({ close }: { close: () => void }) {
                 aria-label="候補の周期絞り込み"
             >
                 <button
-                    aria-pressed={period === ''}
+                    aria-pressed={effectivePeriod === ''}
                     onClick={() => setPeriod('')}
                 >
                     すべて ({entries.length})
@@ -129,7 +138,7 @@ function Candidates({ close }: { close: () => void }) {
                     return (
                         <button
                             key={p}
-                            aria-pressed={period === p}
+                            aria-pressed={effectivePeriod === p}
                             onClick={() => setPeriod(p)}
                         >
                             {getPeriodLabel(p)} ({count})
@@ -143,11 +152,9 @@ function Candidates({ close }: { close: () => void }) {
                     件に達しています。追加するには選択中の任務を解除してください。
                 </p>
             )}
-            {toastMessage && (
-                <p className="feedback" role="status">
-                    {toastMessage}
-                </p>
-            )}
+            <div role="status" aria-live="polite" aria-atomic="true">
+                {toastMessage && <p className="feedback">{toastMessage}</p>}
+            </div>
             {!visible.length && (
                 <p className="empty">該当する任務はありません。</p>
             )}
@@ -183,9 +190,11 @@ function Candidates({ close }: { close: () => void }) {
 function Comparison({
     items,
     baseName,
+    hasWarning,
 }: {
     items: ComparisonItem[];
     baseName: string;
+    hasWarning: boolean;
 }) {
     const lookup = useStore(selectRequirementLookup);
     const baseItems = useMemo(
@@ -211,7 +220,7 @@ function Comparison({
                 : sum,
         0,
     );
-    const isComplete = baseItems.length > 0 && shortage === 0;
+    const isComplete = !hasWarning && baseItems.length > 0 && shortage === 0;
 
     return (
         <section className="comparison">
@@ -220,14 +229,22 @@ function Comparison({
                     <Flag />
                     ベース任務の達成状況
                 </h3>
-                {baseItems.length > 0 && (
+                {(hasWarning || baseItems.length > 0) && (
                     <span
                         className={cn(
                             'progress-badge',
-                            isComplete ? 'ok' : 'insufficient',
+                            hasWarning
+                                ? 'warn'
+                                : isComplete
+                                  ? 'ok'
+                                  : 'insufficient',
                         )}
                     >
-                        {isComplete ? '達成' : `あと${shortage}個`}
+                        {hasWarning
+                            ? '判定不可'
+                            : isComplete
+                              ? '達成'
+                              : `あと${shortage}個`}
                     </span>
                 )}
             </div>
@@ -361,6 +378,10 @@ function PlanContent({
     const [candidates, setCandidates] = useState(false);
     const [manual, setManual] = useState('');
     const count = selected.length;
+
+    useEffect(() => {
+        if (count === 0) setCandidates(false);
+    }, [count]);
 
     const categoryIdByName = useMemo(() => {
         const map = new Map<string, string>();
@@ -584,6 +605,9 @@ function PlanContent({
                         <Comparison
                             items={comparison}
                             baseName={baseMissionName}
+                            hasWarning={warnings.some(
+                                (w) => w.missionId === baseMission.missionId,
+                            )}
                         />
                     )}
                 </div>
@@ -656,11 +680,16 @@ export function ScrapPlan({ notify }: { notify: Notify }) {
                 <Modal title="廃棄計画" close={() => setOpen(false)}>
                     <PlanContent plan={plan} notify={showToast} />
                     {/* HTML の <dialog>.showModal() はトップレイヤーに描画され、z-index を問わず App 側の .toast を覆うため、モーダル内に専用のトーストを描画する */}
-                    {toastMessage && (
-                        <div role="status" className="toast">
-                            {toastMessage}
-                        </div>
-                    )}
+                    <div
+                        className="toast-region"
+                        role="status"
+                        aria-live="polite"
+                        aria-atomic="true"
+                    >
+                        {toastMessage && (
+                            <div className="toast">{toastMessage}</div>
+                        )}
+                    </div>
                 </Modal>
             )}
         </>

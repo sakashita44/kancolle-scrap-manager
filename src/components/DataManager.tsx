@@ -12,6 +12,7 @@ import {
     type Category,
     type Equipment,
     type Mission,
+    type PersistedMission,
 } from '../schema';
 import {
     selectAllCategories,
@@ -29,10 +30,29 @@ import {
 import { Confirm, Modal, PeriodLabel, Warnings, type Notify } from './Common';
 import { Requirements } from './MissionList';
 
+function isMissionModified(
+    initial: Mission,
+    current: PersistedMission,
+): boolean {
+    if (initial.name !== current.name || initial.period !== current.period) {
+        return true;
+    }
+    if (initial.reqs.length !== current.reqs.length) return true;
+    return initial.reqs.some((req, index) => {
+        const next = current.reqs[index];
+        return (
+            req.kind !== next.kind ||
+            req.id !== next.id ||
+            req.count !== next.count
+        );
+    });
+}
+
 /**
  * 自作任務の追加・編集モーダル。
  * `mission` が `null` のときは新規追加、非 `null` のときは編集として動作する。
- * 編集中に別タブ同期などで対象任務が `userMissions` から削除された場合は保存を無効化して警告を表示する。
+ * 編集時は `mission` に編集開始時のスナップショットを渡すこと（ストアの最新値をそのまま渡すと競合検知が働かない）。
+ * 編集中に別タブ同期などで対象任務が `userMissions` から削除された場合、または名前・周期・`reqs`（順序含む）が更新された場合は保存を無効化して警告を表示する。
  */
 export function MissionEditor({
     mission,
@@ -49,11 +69,22 @@ export function MissionEditor({
         s.userMissions.find((m) => m.id === mission?.id),
     );
     const disappeared = mission && !current;
+    const externallyModified = Boolean(
+        mission && current && isMissionModified(mission, current),
+    );
     const form = useMissionForm({
         editingMission: mission,
         onSave: (values, id) => {
-            save({ ...values, name: values.name.trim() }, id);
-            notify(id ? '任務を更新しました' : '任務を追加しました');
+            const saved = save({ ...values, name: values.name.trim() }, id);
+            if (saved) {
+                notify(id ? '任務を更新しました' : '任務を追加しました');
+            } else {
+                notify(
+                    id
+                        ? '任務を更新しましたが、保存できませんでした（再読み込みすると元に戻ります）'
+                        : '任務を追加しましたが、保存できませんでした（再読み込みすると失われます）',
+                );
+            }
             close();
         },
     });
@@ -63,6 +94,7 @@ export function MissionEditor({
     );
     const valid =
         !disappeared &&
+        !externallyModified &&
         form.isFormValid &&
         missionFormSchema.safeParse(watchedValues).success &&
         !missing.some(Boolean);
@@ -91,6 +123,13 @@ export function MissionEditor({
                     <Warnings
                         messages={[
                             '別のタブでこの任務が削除されました。保存できないため、閉じて一覧を確認してください。',
+                        ]}
+                    />
+                )}
+                {externallyModified && (
+                    <Warnings
+                        messages={[
+                            '別のタブでこの任務が更新されました。上書きを防ぐため保存できません。閉じて最新の状態から編集し直してください。',
                         ]}
                     />
                 )}
@@ -280,11 +319,17 @@ function ItemForm({
             onSubmit={(e) => {
                 e.preventDefault();
                 if (!valid) return;
-                if (equipment) addUserEquipment(trimmed, categoryId);
-                else addUserCategory(trimmed);
+                const saved = equipment
+                    ? addUserEquipment(trimmed, categoryId)
+                    : addUserCategory(trimmed);
                 setTouched(false);
                 setName('');
-                notify(label + 'を追加しました');
+                notify(
+                    saved
+                        ? label + 'を追加しました'
+                        : label +
+                              'を追加しましたが、保存できませんでした（再読み込みすると失われます）',
+                );
             }}
         >
             <label className="field">
@@ -437,11 +482,9 @@ export function DataManager({ close }: { close: () => void }) {
                     notify={showToast}
                 />
             )}
-            {toastMessage && (
-                <p className="feedback" role="status">
-                    {toastMessage}
-                </p>
-            )}
+            <div role="status" aria-live="polite" aria-atomic="true">
+                {toastMessage && <p className="feedback">{toastMessage}</p>}
+            </div>
             {!items.length && (
                 <p className="empty">登録された自作{tab}はありません。</p>
             )}
@@ -524,11 +567,19 @@ export function DataManager({ close }: { close: () => void }) {
                     action="削除する"
                     close={() => setRemoving(null)}
                     accept={() => {
-                        if (tab === '任務') deleteUserMission(target.id);
-                        else if (tab === '装備') deleteUserEquipment(target.id);
-                        else deleteCategoryWithDependents(target.id);
+                        const saved =
+                            tab === '任務'
+                                ? deleteUserMission(target.id)
+                                : tab === '装備'
+                                  ? deleteUserEquipment(target.id)
+                                  : deleteCategoryWithDependents(target.id);
                         setRemoving(null);
-                        showToast(tab + 'を削除しました');
+                        showToast(
+                            saved
+                                ? tab + 'を削除しました'
+                                : tab +
+                                      'を削除しましたが、保存できませんでした（再読み込みすると元に戻ります）',
+                        );
                     }}
                 />
             )}
@@ -539,10 +590,14 @@ export function DataManager({ close }: { close: () => void }) {
                     message="自作の任務・装備・カテゴリと、すべてのクリア状況を削除し、選択状態と絞り込みを解除します。マスタデータは残ります。この操作は取り消せません。"
                     close={() => setReset(false)}
                     accept={() => {
-                        resetAllUserData();
+                        const saved = resetAllUserData();
                         resetFilters();
                         setReset(false);
-                        showToast('ユーザーデータを初期化しました');
+                        showToast(
+                            saved
+                                ? 'ユーザーデータを初期化しました'
+                                : 'ユーザーデータを初期化しましたが、保存できませんでした（再読み込みすると元に戻ります）',
+                        );
                     }}
                 />
             )}

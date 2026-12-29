@@ -14,7 +14,7 @@
     --hover: #f1f4f8;
     --soft: #f2f4f7;
     --disabled-bg: #eef0f3;
-    --disabled-ink: #8a93a0;
+    --disabled-ink: #5c6675;
     --brand: #1e4e79;
     --primary: #1e4e79;
     --primary-hover: #173f62;
@@ -53,7 +53,7 @@
     --hover: #21262f;
     --soft: #1f242c;
     --disabled-bg: #171a1f;
-    --disabled-ink: #687280;
+    --disabled-ink: #94a0b2;
     --brand: #6aa6e0;
     --primary: #28649e;
     --primary-hover: #3174b5;
@@ -137,6 +137,12 @@ label:has(> input:focus-visible) > .check-box,
 .toggle:has(:focus-visible) span {
     outline: 2px solid var(--brand);
     outline-offset: 2px;
+}
+
+.site-header button:focus-visible,
+.site-header a:focus-visible,
+.mobile-plan:focus-visible {
+    outline-color: #93c5fd;
 }
 
 h1,
@@ -739,7 +745,7 @@ main.frame > .warnings {
 
 .cleared .period,
 .cleared .requirements {
-    opacity: 0.5;
+    opacity: 0.78;
 }
 
 .mission-name {
@@ -1112,6 +1118,12 @@ main.frame > .warnings {
     border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
 }
 
+.progress-badge.warn {
+    background: var(--warning-bg);
+    color: var(--warning);
+    border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+}
+
 .progress-list {
     display: flex;
     flex-direction: column;
@@ -1376,10 +1388,17 @@ dialog::backdrop {
     margin-top: 10px;
 }
 
-.guide h3:nth-of-type(2) {
+.guide h3:not(:first-of-type) {
     margin-top: 16px;
     border-top: 1px solid var(--line);
     padding-top: 14px;
+}
+
+.guide-warning {
+    color: var(--warning);
+    background: var(--warning-bg);
+    padding: 8px 10px;
+    font-size: 12.5px;
 }
 
 .notice + .notice {

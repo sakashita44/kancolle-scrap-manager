@@ -21,6 +21,15 @@ export function clearSelectionQueryParams(
     const cleanUrl = `${url.pathname}${url.search}${url.hash}`;
     window.history.replaceState(null, '', cleanUrl);
 }
+/** `localStorage`（`STORAGE_KEYS.THEME`）に有効なテーマ値（`'light'` / `'dark'`）が保存されているかを返す。ストレージ参照で例外が発生した場合は `false` を返す。 */
+export function hasStoredTheme(): boolean {
+    try {
+        const stored = window.localStorage.getItem(STORAGE_KEYS.THEME);
+        return stored === 'light' || stored === 'dark';
+    } catch {
+        return false;
+    }
+}
 
 /**
  * `localStorage` の保存値（`'light'` / `'dark'` のみ有効）→ `prefers-color-scheme: dark` → `'light'` の優先順で初期テーマを返す。

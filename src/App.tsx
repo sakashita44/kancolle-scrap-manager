@@ -1,10 +1,15 @@
-import { useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Bell, CircleHelp, Database, Moon, Sun } from 'lucide-react';
-import { applyTheme, getInitialTheme } from './browser';
+import { applyTheme, getInitialTheme, hasStoredTheme } from './browser';
 import { useAppInitialization, useStorageWatcher, useToast } from './hooks';
-import { APP_META } from './schema';
+import { APP_META, STORAGE_KEYS } from './schema';
 import { useStore } from './store';
-import { loadReadNoticeIds, saveReadNoticeIds } from './store/storage';
+import {
+    isAboutShown,
+    loadReadNoticeIds,
+    saveAboutShown,
+    saveReadNoticeIds,
+} from './store/storage';
 import notices from './data/notices.json';
 import metadata from './data/masterDataMetadata.json';
 import { Modal, Warnings } from './components/Common';
@@ -14,33 +19,87 @@ import { DataManager } from './components/DataManager';
 
 type Panel = 'data' | 'notices' | 'about' | null;
 
+// 同一 ID のマスタ更新告知で本文が差し替わったときに未読ドットを再点灯させるため、ID に本文ハッシュを連結する。
+// 32 ビット FNV-1a（定数 0x811c9dc5 / 0x01000193）を UTF-16 コード単位（charCodeAt）で計算するため、UTF-8 バイト列ベースとは非 ASCII 文字で値が異なる。
+function getNoticeReadKey(notice: { id: string; message: string }): string {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < notice.message.length; i++) {
+        hash ^= notice.message.charCodeAt(i);
+        hash = Math.imul(hash, 0x01000193);
+    }
+    return `${notice.id}:${(hash >>> 0).toString(16).padStart(8, '0')}`;
+}
+
 export function App() {
     useAppInitialization();
     useStorageWatcher();
     const [theme, setTheme] = useState(getInitialTheme);
-    const [panel, setPanel] = useState<Panel>(null);
+    const [panel, setPanel] = useState<Panel>(() =>
+        isAboutShown() ? null : 'about',
+    );
     const [readNoticeIds, setReadNoticeIds] = useState<Set<string>>(() =>
         loadReadNoticeIds(),
     );
     const { toastMessage, showToast } = useToast();
     const dataWarnings = useStore((s) => s.dataWarnings);
     const urlWarnings = useStore((s) => s.selectionUrlWarnings);
-    const close = () => setPanel(null);
+    const close = () => {
+        if (panel === 'about') saveAboutShown();
+        setPanel(null);
+    };
     const dark = theme === 'dark';
     const themeLabel = dark
         ? 'ライトモードに切り替え'
         : 'ダークモードに切り替え';
     const hasUnreadNotices = notices.notices.some(
-        (n) => !readNoticeIds.has(n.id),
+        (n) => !readNoticeIds.has(getNoticeReadKey(n)),
     );
 
     useLayoutEffect(() => {
         document.documentElement.classList.toggle('dark', dark);
     }, [dark]);
 
+    useEffect(() => {
+        const handleStorage = (event: StorageEvent) => {
+            // Web Storage API 仕様では、window.localStorage へのアクセス自体が SecurityError をスローする場合がある
+            try {
+                if (event.storageArea !== window.localStorage) return;
+            } catch {
+                return;
+            }
+            // Web Storage API 仕様では、storage.clear() 実行時の event.key は null になる
+            if (event.key === null || event.key === STORAGE_KEYS.THEME) {
+                setTheme(getInitialTheme());
+            }
+            if (
+                event.key === null ||
+                event.key === STORAGE_KEYS.READ_NOTICE_IDS
+            ) {
+                setReadNoticeIds(loadReadNoticeIds());
+            }
+        };
+        window.addEventListener('storage', handleStorage);
+        return () => window.removeEventListener('storage', handleStorage);
+    }, []);
+
+    useEffect(() => {
+        let mql: MediaQueryList;
+        try {
+            mql = window.matchMedia('(prefers-color-scheme: dark)');
+        } catch {
+            return;
+        }
+        const handleChange = (event: MediaQueryListEvent) => {
+            if (!hasStoredTheme()) {
+                setTheme(event.matches ? 'dark' : 'light');
+            }
+        };
+        mql.addEventListener('change', handleChange);
+        return () => mql.removeEventListener('change', handleChange);
+    }, []);
+
     const openNotices = () => {
-        const allIds = notices.notices.map((n) => n.id);
-        const next = new Set([...readNoticeIds, ...allIds]);
+        const next = new Set(notices.notices.map(getNoticeReadKey));
         setReadNoticeIds(next);
         saveReadNoticeIds(next);
         setPanel('notices');
@@ -133,18 +192,30 @@ export function App() {
                                 任務行右端のボタンでクリア状況を記録できます。クリア済みの任務も選択できます。
                             </li>
                         </ol>
+                        <p className="muted">
+                            ※
+                            ウィークリー任務「資源の再利用」など、廃棄数の上限がない任務は対象外です。
+                        </p>
                         <h3>{APP_META.NAME}</h3>
                         <p className="tabular-nums">
                             バージョン {__APP_VERSION__} / マスタ更新日{' '}
-                            {metadata.updatedAt}
+                            {metadata.updatedAt} / ライセンス: MIT License
                         </p>
                         <p>
                             データの処理と保存はブラウザ内で完結し、外部へ送信しません。選択状態と絞り込みはタブごとに保持され、自作データとクリア状況は同一ブラウザ内で共有されます。
+                        </p>
+                        <p className="guide-warning">
+                            シークレットモード（プライベートブラウジング）ではブラウザを閉じるとデータが消失します。通常モードでの利用を推奨します。
                         </p>
                         <p>
                             選択状態の URL には任務の ID
                             が含まれます。自作任務は同じ ID
                             のデータがある環境でのみ復元できます。
+                        </p>
+                        <h3>免責事項</h3>
+                        <p className="muted">
+                            本アプリの使用によって生じたいかなる損害に対しても、開発者は一切の責任を負いません。本アプリは「現状のまま（AS
+                            IS）」提供され、いかなる保証も伴いません。
                         </p>
                         <div className="flex gap-5">
                             <a
@@ -165,11 +236,14 @@ export function App() {
                     </div>
                 </Modal>
             )}
-            {toastMessage && (
-                <div className="toast" role="status">
-                    {toastMessage}
-                </div>
-            )}
+            <div
+                className="toast-region"
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+            >
+                {toastMessage && <div className="toast">{toastMessage}</div>}
+            </div>
         </>
     );
 }
