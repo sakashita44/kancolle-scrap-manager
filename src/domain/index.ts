@@ -27,8 +27,11 @@ export {
 export {
     evaluateMissionCompatibility,
     getCompatibleMissions,
+    collectSelectedRequirementTargets,
+    isRequirementOverlapping,
     type MissionCompatibility,
     type CompatibleMissionEntry,
+    type SelectedRequirementTargets,
 } from './missionCompatibility';
 
 export {
