@@ -35,11 +35,20 @@
     --danger-bg: #fef3f2;
     --warning: #8a5308;
     --warning-bg: #fef7e6;
+    --plan-width: clamp(340px, 29vw, 430px);
+    --header-height: 48px;
+    --memo-bar-height: 40px;
+    --memo-body-height: min(52dvh, 460px);
+    --memo-dock-height: var(--memo-bar-height);
     font-family:
         -apple-system, BlinkMacSystemFont, 'Segoe UI',
         'Hiragino Kaku Gothic ProN', 'BIZ UDPGothic', 'Yu Gothic UI',
         'Yu Gothic', Meiryo, sans-serif;
     font-variant-numeric: tabular-nums;
+}
+
+:root:has(.memo-dock.open) {
+    --memo-dock-height: calc(var(--memo-bar-height) + var(--memo-body-height));
 }
 
 :root.dark {
@@ -306,7 +315,7 @@ textarea,
 }
 
 .bar {
-    height: 48px;
+    height: var(--header-height);
     padding-inline: 16px;
 }
 
@@ -362,7 +371,7 @@ nav svg {
 }
 
 main.frame {
-    padding: 0;
+    padding: 0 0 var(--memo-dock-height);
 }
 
 main.frame > .warnings {
@@ -373,7 +382,7 @@ main.frame > .warnings {
 
 .workspace {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(340px, 29vw, 430px);
+    grid-template-columns: minmax(0, 1fr) var(--plan-width);
     align-items: start;
     gap: 0;
 }
@@ -533,6 +542,7 @@ main.frame > .warnings {
     --period: 98px;
     --done: 136px;
     background: var(--surface);
+    padding-bottom: 56px;
 }
 
 .periods,
@@ -590,7 +600,7 @@ main.frame > .warnings {
     background: var(--soft);
     border-bottom: 1px solid var(--line);
     position: sticky;
-    top: 48px;
+    top: var(--header-height);
     z-index: 5;
 }
 
@@ -864,8 +874,8 @@ main.frame > .warnings {
 
 .desktop-plan {
     position: sticky;
-    top: 48px;
-    height: calc(100dvh - 48px);
+    top: var(--header-height);
+    height: calc(100dvh - var(--header-height) - var(--memo-dock-height));
     overflow-y: auto;
     border-left: 1px solid var(--line);
     background: var(--bg);
@@ -884,7 +894,7 @@ main.frame > .warnings {
     border-radius: 0;
 }
 
-.mobile-plan {
+.mobile-dock {
     display: none;
 }
 
@@ -1029,6 +1039,69 @@ main.frame > .warnings {
     justify-content: flex-start;
 }
 
+.selected-memo-bar {
+    padding: 10px 16px;
+    border-top: 1px solid var(--line);
+    background: var(--soft);
+}
+
+.memo-save-button {
+    width: 100%;
+    font-size: 12.5px;
+    color: var(--brand);
+    border-color: var(--border);
+    background: var(--surface);
+}
+
+.memo-save-button:disabled {
+    opacity: 0.6;
+    background: var(--surface);
+    color: var(--muted);
+    border-color: var(--line);
+}
+
+.result-item-tail {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+}
+
+.result-item-count {
+    min-width: 3.2em;
+    text-align: right;
+}
+
+.memo-quick-add {
+    min-width: 26px;
+    height: 26px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    padding: 0;
+}
+
+.memo-quick-add svg {
+    width: 14px;
+    height: 14px;
+}
+
+.memo-quick-add.is-added {
+    background: var(--tint);
+    border-color: color-mix(in srgb, var(--brand) 45%, transparent);
+    color: var(--brand);
+}
+
+.memo-req-add {
+    min-width: 22px;
+    height: 22px;
+}
+
+.memo-req-add svg {
+    width: 12.5px;
+    height: 12.5px;
+}
+
 .results {
     padding: 12px 16px 16px;
 }
@@ -1154,12 +1227,14 @@ main.frame > .warnings {
 }
 
 .progress-ratio {
+    min-width: 4.8em;
+    text-align: right;
     color: var(--muted);
     font-size: 11.5px;
 }
 
 .progress-state {
-    min-width: 3.4em;
+    min-width: 4.2em;
     text-align: right;
     font-size: 11.5px;
     font-weight: 700;
@@ -1286,8 +1361,8 @@ main.frame > .warnings {
 
 .back-to-top {
     position: fixed;
-    right: 16px;
-    bottom: 16px;
+    right: calc(var(--plan-width) + 16px);
+    bottom: calc(var(--memo-dock-height) + 12px);
     z-index: 20;
     padding: 6px 11px;
     border-radius: 2px;
@@ -1327,7 +1402,7 @@ main.frame > .warnings {
     position: fixed;
     left: 50%;
     transform: translateX(-50%);
-    bottom: 20px;
+    bottom: calc(var(--memo-dock-height) + 16px);
     max-width: 90vw;
     width: max-content;
     background: var(--header-bg);
@@ -1536,9 +1611,423 @@ dialog::backdrop {
     padding-bottom: 0;
 }
 
+.progress-state.missing {
+    color: var(--warning);
+}
+
+.progress-fill.missing {
+    background: var(--warning);
+}
+
+.memo-dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 25;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+}
+
+.memo-index-bar {
+    display: flex;
+    align-items: stretch;
+    height: var(--memo-bar-height);
+    background: var(--soft);
+}
+
+.memo-dock.open .memo-index-bar {
+    box-shadow: inset 0 -1px 0 var(--line);
+}
+
+.memo-dock-label,
+.memo-toggle {
+    flex: none;
+    padding-inline: 14px;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--ink);
+    background: transparent;
+}
+
+.memo-dock-label {
+    border-right: 1px solid var(--line);
+}
+
+.memo-toggle {
+    border-left: 1px solid var(--line);
+    color: var(--muted);
+}
+
+.memo-dock-label:hover,
+.memo-toggle:hover {
+    background: var(--hover);
+    color: var(--brand);
+}
+
+.memo-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding-inline: 5px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.memo-tabs {
+    display: flex;
+    align-items: stretch;
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    gap: 0;
+}
+
+.memo-tab {
+    flex: none;
+    max-width: 180px;
+    padding-inline: 12px;
+    border-right: 1px solid var(--line);
+    border-top: 2px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.memo-tab:hover {
+    background: var(--hover);
+    color: var(--ink);
+}
+
+.memo-tab.is-active {
+    color: var(--brand);
+    border-top-color: color-mix(in srgb, var(--brand) 60%, transparent);
+}
+
+.memo-tab.is-active.is-open {
+    position: relative;
+    z-index: 1;
+    background: var(--surface);
+    color: var(--brand);
+    border-top-color: var(--brand);
+}
+
+.memo-tab-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.memo-tab-add {
+    flex: none;
+    padding-inline: 10px;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--brand);
+    background: transparent;
+    border-right: 1px solid var(--line);
+}
+
+.memo-tab-add:hover:not(:disabled) {
+    background: var(--tint);
+}
+
+.memo-body {
+    height: var(--memo-body-height);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--surface);
+}
+
+.memo-empty-dock {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 28px 16px;
+    text-align: center;
+}
+
+.memo-editor {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+.memo-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+}
+
+.memo-title-area {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.memo-title-area h3 {
+    font-size: 14px;
+}
+
+.memo-title-area .icon-button {
+    min-width: 28px;
+    height: 28px;
+    color: var(--muted);
+}
+
+.memo-title-form {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.memo-title-form input {
+    min-height: 30px;
+    width: 200px;
+}
+
+.memo-toolbar-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.memo-toolbar-actions .icon-button {
+    min-width: 28px;
+    height: 28px;
+}
+
+.memo-panes {
+    display: grid;
+    grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.35fr);
+    flex: 1;
+    min-height: 0;
+}
+
+.memo-pane {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 10px 16px 14px;
+    overflow-y: auto;
+}
+
+.memo-pane + .memo-pane {
+    border-left: 1px solid var(--line);
+}
+
+.memo-pane-head {
+    margin-bottom: 8px;
+}
+
+.memo-pane-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.memo-pane-head h4 {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+}
+
+.memo-sort-select {
+    flex: none;
+    min-height: 26px;
+    padding: 2px 6px;
+    font-size: 11.5px;
+    color: var(--muted);
+}
+
+.memo-add-form {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.memo-add-form select {
+    flex: 1;
+    min-height: 32px;
+    font-size: 12.5px;
+}
+
+.memo-add-form button {
+    flex: none;
+    min-height: 32px;
+}
+
+.memo-empty {
+    color: var(--muted);
+    font-size: 12.5px;
+    padding: 16px 0;
+}
+
+.memo-entry-list {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--line);
+}
+
+.memo-entry {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px 6px 10px;
+    background: var(--surface);
+}
+
+.memo-entry + .memo-entry {
+    border-top: 1px solid var(--line);
+}
+
+.memo-entry.is-missing {
+    background: var(--warning-bg);
+}
+
+.memo-entry-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 12.5px;
+    color: var(--ink);
+}
+
+.memo-entry.is-missing .memo-entry-name {
+    color: var(--warning);
+    font-weight: 600;
+}
+
+.memo-counter {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+}
+
+.memo-counter .icon-button {
+    min-width: 26px;
+    height: 26px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 14px;
+    padding: 0;
+}
+
+.memo-counter .icon-button:last-child {
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted);
+    margin-left: 2px;
+}
+
+.memo-counter input {
+    width: 52px;
+    min-height: 26px;
+    padding: 2px 4px;
+    text-align: right;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+}
+
+.memo-mission-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.memo-mission-card {
+    border: 1px solid var(--line);
+    padding: 8px 10px 10px;
+    background: var(--surface);
+}
+
+.memo-mission-card.is-missing {
+    background: var(--warning-bg);
+    padding: 6px 10px;
+}
+
+.memo-missing-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--warning);
+}
+
+.memo-mission-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.memo-mission-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    min-width: 0;
+}
+
+.memo-mission-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+.memo-mission-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+}
+
+.memo-mission-actions .icon-button,
+.memo-mission-card.is-missing .icon-button {
+    min-width: 24px;
+    height: 24px;
+    color: var(--muted);
+}
+
+.memo-modal-tabs {
+    margin: -16px -18px 12px;
+    box-shadow: inset 0 -1px 0 var(--line);
+    background: var(--soft);
+}
+
+.memo-modal-tabs .memo-tab,
+.memo-modal-tabs .memo-tab-add {
+    height: 36px;
+}
+
 @media (max-width: 1170px) {
-    .workspace {
-        grid-template-columns: minmax(0, 1fr) 328px;
+    :root {
+        --plan-width: 328px;
     }
     .list-panel {
         --check: 42px;
@@ -1560,10 +2049,11 @@ dialog::backdrop {
     .workspace {
         display: block;
     }
-    .desktop-plan {
+    .desktop-plan,
+    .memo-dock {
         display: none;
     }
-    .mobile-plan {
+    .mobile-dock {
         display: flex;
         position: fixed;
         bottom: 0;
@@ -1571,17 +2061,37 @@ dialog::backdrop {
         width: 100%;
         background: var(--mobile-bar-bg);
         color: #fff;
-        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+        padding-bottom: env(safe-area-inset-bottom);
         z-index: 25;
         border-top: 1px solid var(--header-line);
     }
+    .mobile-plan {
+        flex: 1;
+        min-width: 0;
+        padding: 12px 14px;
+        color: #fff;
+        font-size: 13px;
+        justify-content: flex-start;
+    }
     .mobile-plan span {
         margin-left: auto;
+    }
+    .mobile-memo {
+        flex: none;
+        padding: 12px 14px;
+        color: #fff;
+        font-size: 13px;
+        border-left: 1px solid rgb(255 255 255 / 0.22);
+    }
+    .mobile-plan:hover,
+    .mobile-memo:hover {
+        background: var(--header-hover);
     }
     main.frame {
         padding-bottom: calc(56px + env(safe-area-inset-bottom));
     }
     .back-to-top {
+        right: 16px;
         bottom: calc(58px + env(safe-area-inset-bottom));
     }
     .toast {
@@ -1590,6 +2100,23 @@ dialog::backdrop {
     .dialog-body:has(> .plan-stack) {
         padding: 12px;
         background: var(--bg);
+    }
+    .memo-header {
+        padding: 0 0 10px;
+    }
+    .memo-panes {
+        grid-template-columns: 1fr;
+    }
+    .memo-pane {
+        padding: 12px 0;
+        overflow-y: visible;
+    }
+    .memo-pane + .memo-pane {
+        border-left: none;
+        border-top: 1px solid var(--line);
+    }
+    .memo-req-add svg {
+        transform: rotate(90deg);
     }
 }
 

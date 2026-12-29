@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { analyzeCategoryDeletionImpact } from '../domain';
+import {
+    analyzeCategoryDeletionImpact,
+    analyzeMemoDeletionImpact,
+} from '../domain';
 import { useMissionForm, useToast } from '../hooks';
 import {
     categoryFormSchema,
@@ -392,6 +395,7 @@ export function DataManager({ close }: { close: () => void }) {
     const missions = useStore(selectAllMissions);
     const equipments = useStore(selectAllEquipments);
     const categories = useStore(selectAllCategories);
+    const scrapMemos = useStore((s) => s.scrapMemos);
     const categoryName = useStore(selectGetCategoryName);
     const swapUserCategoryOrder = useStore((s) => s.swapUserCategoryOrder);
     const swapUserEquipmentOrder = useStore((s) => s.swapUserEquipmentOrder);
@@ -411,12 +415,34 @@ export function DataManager({ close }: { close: () => void }) {
         tab === '装備' ? swapUserEquipmentOrder : swapUserCategoryOrder;
     const target = items.find((item) => item.id === removing);
 
+    function formatAffectedMemos(
+        memos: readonly { title: string }[],
+        notice: string,
+    ) {
+        if (memos.length === 0) return '';
+        return (
+            '\n\n影響するメモ:\n' +
+            memos.map((m) => `  - ${m.title}`).join('\n') +
+            `\n${notice}`
+        );
+    }
+
     function deletionMessage(id: string, name: string) {
         const question = tab + '「' + name + '」を削除しますか？';
-        if (tab === '任務')
-            return (
-                question + '\nこの任務の選択状態とクリア状況も削除されます。'
+        if (tab === '任務') {
+            const affectedMemos = analyzeMemoDeletionImpact(
+                { kind: 'mission', id },
+                scrapMemos,
             );
+            return (
+                question +
+                '\nこの任務の選択状態とクリア状況も削除されます。' +
+                formatAffectedMemos(
+                    affectedMemos,
+                    `計${affectedMemos.length}件のメモからもこの任務が外されます（廃棄カウントは残ります）。`,
+                )
+            );
+        }
         const impact = analyzeCategoryDeletionImpact(
             id,
             equipments,
@@ -430,20 +456,44 @@ export function DataManager({ close }: { close: () => void }) {
             m.reqs.some((r) => r.kind === 'equipment' && ids.has(r.id)),
         );
         if (tab === 'カテゴリ') {
-            return buildCategoryDeletionMessage({
-                ...impact,
-                affectedMissions: [
-                    ...new Set([...impact.affectedMissions, ...linked]),
-                ],
-            });
+            const affectedMemos = analyzeMemoDeletionImpact(
+                {
+                    kind: 'category',
+                    id,
+                    affectedEquipmentIds: impact.affectedEquipments.map(
+                        (e) => e.id,
+                    ),
+                },
+                scrapMemos,
+            );
+            return (
+                buildCategoryDeletionMessage({
+                    ...impact,
+                    affectedMissions: [
+                        ...new Set([...impact.affectedMissions, ...linked]),
+                    ],
+                }) +
+                formatAffectedMemos(
+                    affectedMemos,
+                    `計${affectedMemos.length}件のメモでは「削除済みカテゴリ」または「削除済み装備」として表示されます。`,
+                )
+            );
         }
+        const affectedMemos = analyzeMemoDeletionImpact(
+            { kind: 'equipment', id },
+            scrapMemos,
+        );
         return (
             question +
             (linked.length
                 ? '\n\nこの装備を参照する任務:\n' +
                   linked.map((m) => `  - ${m.name}`).join('\n') +
                   `\n計${linked.length}件の任務で廃棄装備の再設定が必要です（任務は削除されません）。`
-                : '')
+                : '') +
+            formatAffectedMemos(
+                affectedMemos,
+                `計${affectedMemos.length}件のメモでは「削除済み装備」として表示されます。`,
+            )
         );
     }
 
@@ -587,7 +637,7 @@ export function DataManager({ close }: { close: () => void }) {
                 <Confirm
                     title="ユーザーデータをすべて初期化"
                     action="初期化する"
-                    message="自作の任務・装備・カテゴリと、すべてのクリア状況を削除し、選択状態と絞り込みを解除します。マスタデータは残ります。この操作は取り消せません。"
+                    message="自作の任務・装備・カテゴリ、すべてのクリア状況、および廃棄メモを削除し、選択状態と絞り込みを解除します。マスタデータは残ります。この操作は取り消せません。"
                     close={() => setReset(false)}
                     accept={() => {
                         const saved = resetAllUserData();

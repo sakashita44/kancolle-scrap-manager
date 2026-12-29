@@ -16,6 +16,7 @@ import { Modal, Warnings } from './components/Common';
 import { MissionList } from './components/MissionList';
 import { ScrapPlan } from './components/ScrapPlan';
 import { DataManager } from './components/DataManager';
+import { MemoDock, MemoModal } from './components/MemoDock';
 
 type Panel = 'data' | 'notices' | 'about' | null;
 
@@ -37,6 +38,7 @@ export function App() {
     const [panel, setPanel] = useState<Panel>(() =>
         isAboutShown() ? null : 'about',
     );
+    const [mobileMemoOpen, setMobileMemoOpen] = useState(false);
     const [readNoticeIds, setReadNoticeIds] = useState<Set<string>>(() =>
         loadReadNoticeIds(),
     );
@@ -97,6 +99,28 @@ export function App() {
         mql.addEventListener('change', handleChange);
         return () => mql.removeEventListener('change', handleChange);
     }, []);
+
+    // MemoModal は <dialog>.showModal() のトップレイヤーに描画され CSS の @media (max-width: 1000px) では隠せないため、
+    // PC 幅へ広がったときに MemoDock と重なって残らないよう閉じる（ブレークポイントは src/index.css と一致させる）。
+    useEffect(() => {
+        if (!mobileMemoOpen) return;
+        let mql: MediaQueryList;
+        try {
+            mql = window.matchMedia('(max-width: 1000px)');
+        } catch {
+            return;
+        }
+        // MediaQueryList の change イベントは境界をまたいだときのみ発火するため、実行時点で既に範囲外の場合もここで閉じる
+        if (!mql.matches) {
+            setMobileMemoOpen(false);
+            return;
+        }
+        const handleChange = (event: MediaQueryListEvent) => {
+            if (!event.matches) setMobileMemoOpen(false);
+        };
+        mql.addEventListener('change', handleChange);
+        return () => mql.removeEventListener('change', handleChange);
+    }, [mobileMemoOpen]);
 
     const openNotices = () => {
         const next = new Set(notices.notices.map(getNoticeReadKey));
@@ -162,9 +186,16 @@ export function App() {
                 <Warnings messages={[...dataWarnings, ...urlWarnings]} />
                 <div className="workspace">
                     <MissionList notify={showToast} />
-                    <ScrapPlan notify={showToast} />
+                    <ScrapPlan
+                        notify={showToast}
+                        onOpenMemo={() => setMobileMemoOpen(true)}
+                    />
                 </div>
             </main>
+            <MemoDock notify={showToast} />
+            {mobileMemoOpen && (
+                <MemoModal close={() => setMobileMemoOpen(false)} />
+            )}
             {panel === 'data' && <DataManager close={close} />}
             {panel === 'notices' && (
                 <Modal title="お知らせ" close={close}>
@@ -194,6 +225,9 @@ export function App() {
                                 URL を、「計算結果をコピー」で JSON
                                 形式の結果をコピーできます。自作した任務や装備は、同じブラウザでないと復元できません。
                             </li>
+                            <li>
+                                画面下部の「メモ」から複数のメモを作成し、実際の廃棄数と任務ごとの進捗バーを記録できます。
+                            </li>
                         </ol>
                         <p className="muted">
                             ※
@@ -204,7 +238,7 @@ export function App() {
                             マスタデータ更新日: {metadata.updatedAt}
                         </p>
                         <p>
-                            データの処理と保存はブラウザ内で完結し、外部へ送信しません。選択状態と絞り込みはタブごとに保持され、自作データとクリア状況は同一ブラウザ内で共有されます。
+                            データの処理と保存はブラウザ内で完結し、外部へ送信しません。選択状態と絞り込みはタブごとに保持され、自作データ・クリア状況・メモは同一ブラウザ内で共有されます。
                         </p>
                         <p className="guide-warning">
                             シークレットモード（プライベートブラウジング）ではブラウザを閉じるとデータが消失します。通常モードでの利用を推奨します。
