@@ -110,6 +110,7 @@ export function MissionEditor({
         <Modal
             title={mission ? '自作任務を編集' : '自作任務を追加'}
             wide
+            anchor="top"
             close={close}
         >
             <form
@@ -518,6 +519,7 @@ export function DataManager({ close }: { close: () => void }) {
             title="データ管理"
             close={close}
             wide
+            anchor="top"
             toastMessage={toastMessage}
         >
             <div className="manager-tabs">

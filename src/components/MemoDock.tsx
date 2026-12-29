@@ -1132,7 +1132,13 @@ export function MemoModal({ close }: { close: () => void }) {
     };
 
     return (
-        <Modal title="廃棄メモ" close={close} wide toastMessage={toastMessage}>
+        <Modal
+            title="廃棄メモ"
+            close={close}
+            wide
+            anchor="top"
+            toastMessage={toastMessage}
+        >
             <div className="memo-modal-tabs">
                 <MemoIndexTabs
                     memos={scrapMemos}

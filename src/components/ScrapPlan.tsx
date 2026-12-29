@@ -125,6 +125,7 @@ function Candidates({ close }: { close: () => void }) {
             title="同時に廃棄できる任務"
             close={close}
             wide
+            anchor="top"
             toastMessage={toastMessage}
         >
             <div className="spread mb-2">
@@ -928,6 +929,7 @@ export function ScrapPlan({
                 <Modal
                     title="廃棄計画"
                     close={() => setOpen(false)}
+                    anchor="top"
                     toastMessage={toastMessage}
                 >
                     <PlanContent plan={plan} notify={showToast} />

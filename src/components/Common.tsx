@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { TriangleAlert, X } from 'lucide-react';
 import type { Period } from '../schema';
-import { getPeriodLabel } from '../utils';
+import { cn, getPeriodLabel } from '../utils';
 
 export type Notify = (message: string) => void;
 
@@ -9,18 +9,21 @@ export type Notify = (message: string) => void;
  * HTML の `<dialog>` を `showModal()` で表示する共通モーダル。
  * マウント時に開きアンマウント時に閉じるため、呼び出し側で表示状態を条件分岐してマウントする。
  * `showModal()` 中は背面の要素がトップレイヤーの下かつ `inert` になり `<dialog>` 外のトーストが表示・読み上げともに遮られるため、モーダル内の操作通知には `toastMessage` を渡す。
+ * `anchor` は既定の `'center'` で上下中央に配置する。表示中に内容量が増減するモーダルでは、ヘッダー位置の移動を防ぐため `'top'` で上端基準にする。
  */
 export function Modal({
     title,
     close,
     children,
     wide = false,
+    anchor = 'center',
     toastMessage,
 }: {
     title: string;
     close: () => void;
     children: ReactNode;
     wide?: boolean;
+    anchor?: 'center' | 'top';
     toastMessage?: string | null;
 }) {
     const ref = useRef<HTMLDialogElement>(null);
@@ -35,7 +38,7 @@ export function Modal({
     return (
         <dialog
             ref={ref}
-            className={wide ? 'wide' : ''}
+            className={cn(wide && 'wide', anchor === 'top' && 'top-anchored')}
             aria-labelledby={labelId}
             // HTML の <dialog> は Esc で既定のまま閉じると React の状態とずれるため、cancel を抑止して親の close に委ねる
             // 子要素（<input type="file"> など bubbles: true の要素）やネストされた <dialog> の cancel で誤って閉じないよう、自身発火かつ伝播抑止で扱う

@@ -61,6 +61,7 @@ function PeriodReset({ close }: { close: () => void }) {
         <Modal
             title="クリア状況をリセット"
             close={close}
+            anchor="top"
             toastMessage={toastMessage}
         >
             <p className="muted mb-4">

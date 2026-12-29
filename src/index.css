@@ -1428,13 +1428,24 @@ dialog {
     border: 1px solid var(--border);
     border-radius: 0;
     padding: 0;
-    /* ブラウザ既定の margin: auto は上下中央揃えのため、内容量の増減でヘッダー位置が動く。上端基準で下方向へのみ伸縮させ、max-height は上下対称の余白を差し引く */
-    margin: min(8dvh, 72px) auto auto;
+    margin: auto;
     width: min(92vw, 520px);
     max-width: 100%;
-    max-height: calc(100dvh - min(16dvh, 144px));
+    max-height: 90dvh;
     color: var(--text);
     background: var(--surface);
+}
+
+/* ブラウザ既定の margin: auto は上下中央揃えのため、内容量の増減でヘッダー位置が動く。上端基準で下方向へのみ伸縮させ、max-height は上下対称の余白を差し引く */
+dialog.top-anchored {
+    margin: min(8dvh, 72px) auto auto;
+    max-height: calc(100dvh - min(16dvh, 144px));
+}
+
+/* showModal() でネストした <dialog> もビューポート基準のトップレイヤーに配置されるため、anchor="top" の子（MissionEditor 等）を除いた確認ダイアログ等を親と同じ上端基準から下方向へずらす */
+dialog.top-anchored dialog:not(.top-anchored) {
+    margin: calc(min(8dvh, 72px) + 112px) auto auto;
+    max-height: calc(100dvh - min(8dvh, 72px) - 136px);
 }
 
 /* トップレイヤーの <dialog> は背面ドックを覆うため、.toast のドック高分の下余白を打ち消して画面下端基準に戻す */
@@ -2146,9 +2157,13 @@ dialog::backdrop {
 }
 
 @media (max-width: 720px) {
-    dialog {
+    dialog.top-anchored {
         margin: 16px auto auto;
         max-height: calc(100dvh - 32px);
+    }
+    dialog.top-anchored dialog:not(.top-anchored) {
+        margin: 96px auto auto;
+        max-height: calc(100dvh - 120px);
     }
     .site-header h1 {
         font-size: 14.5px;
