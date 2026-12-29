@@ -228,6 +228,7 @@ describe('calculateScrapList', () => {
             missionId: 'm0',
             message: expect.stringContaining('m_rcg_invalid'),
         });
+        expect(warnings[0].message).toContain('すべて無効');
     });
 
     it('categoryGroup内に無効カテゴリIDが一部含まれても有効カテゴリ分で包含解決する', () => {
