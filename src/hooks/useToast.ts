@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 const DEFAULT_DURATION_MS = 2500;
 
@@ -11,30 +11,21 @@ export function useToast(durationMs: number = DEFAULT_DURATION_MS): {
     toastMessage: string | null;
     showToast: (message: string) => void;
 } {
-    const [toastMessage, setToastMessage] = useState<string | null>(null);
-    const timerRef = useRef<number | null>(null);
+    // React の useState は Object.is で同一値の更新をスキップするため、
+    // 同一メッセージの連続呼び出しでもタイマーが再開始されるよう、毎回新しいオブジェクトを状態へ設定する。
+    const [toast, setToast] = useState<{ message: string } | null>(null);
 
-    const showToast = useCallback(
-        (message: string) => {
-            setToastMessage(message);
-            if (timerRef.current !== null) {
-                window.clearTimeout(timerRef.current);
-            }
-            timerRef.current = window.setTimeout(() => {
-                setToastMessage(null);
-                timerRef.current = null;
-            }, durationMs);
-        },
-        [durationMs],
-    );
-
-    useEffect(() => {
-        return () => {
-            if (timerRef.current !== null) {
-                window.clearTimeout(timerRef.current);
-            }
-        };
+    const showToast = useCallback((message: string) => {
+        setToast({ message });
     }, []);
 
-    return { toastMessage, showToast };
+    useEffect(() => {
+        if (!toast) return;
+        const timer = window.setTimeout(() => {
+            setToast(null);
+        }, durationMs);
+        return () => window.clearTimeout(timer);
+    }, [toast, durationMs]);
+
+    return { toastMessage: toast?.message ?? null, showToast };
 }

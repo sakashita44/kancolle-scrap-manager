@@ -2,14 +2,17 @@ import { z } from 'zod/v4';
 import {
     STORAGE_KEYS,
     SCHEMA_VERSION,
+    LIMITS,
     missionIdSchema,
     persistedCategorySchema,
     persistedEquipmentSchema,
     persistedMissionSchema,
+    persistedScrapMemoSchema,
     selectedMissionsSchema,
     type PersistedCategory,
     type PersistedEquipment,
     type PersistedMission,
+    type PersistedScrapMemo,
     type SelectedMissions,
 } from '../schema';
 
@@ -73,6 +76,7 @@ const STORAGE_KEY_LABELS: Record<string, string> = {
     [STORAGE_KEYS.USER_EQUIPMENTS]: '自作装備',
     [STORAGE_KEYS.USER_MISSIONS]: '自作任務',
     [STORAGE_KEYS.CLEARED_MISSIONS]: 'クリア状況',
+    [STORAGE_KEYS.SCRAP_MEMOS]: 'メモ',
 };
 
 function loadArrayWithValidation<T>(
@@ -245,6 +249,89 @@ export function saveClearedMissions(missionIds: string[]): boolean {
     return setItem('local', STORAGE_KEYS.CLEARED_MISSIONS, {
         version: SCHEMA_VERSION,
         missionIds: Array.from(new Set(missionIds)),
+    });
+}
+
+/**
+ * 保存データの `version` が `SCHEMA_VERSION` と不一致、またはストレージ読取・JSON 解析に失敗した場合に `true` を返す。
+ * 自動修復による上書きを抑止する判定に使うため、判定不能時は安全側（`true`）へ倒す。
+ */
+function hasVersionMismatch(kind: StorageKind, key: string): boolean {
+    const storage = getStorage(kind);
+    if (!storage) return true;
+    try {
+        const raw = storage.getItem(key);
+        if (raw === null) return false;
+        const parsed = JSON.parse(raw);
+        return (
+            typeof parsed === 'object' &&
+            parsed !== null &&
+            typeof parsed.version === 'string' &&
+            parsed.version !== SCHEMA_VERSION
+        );
+    } catch {
+        return true;
+    }
+}
+
+/**
+ * LocalStorage から廃棄メモ一覧を読み込む。
+ * 要素検証に加え、メモ ID の重複排除（出現順先勝ち）と `LIMITS.MEMO_MAX` 超過分の末尾切り捨てを行う。
+ * これらで除外が発生し、`autoRepair` が有効かつ `hasVersionMismatch` が `false` の場合は除外結果で上書き修復する。
+ */
+export function loadScrapMemos(options?: LoadArrayOptions): {
+    data: PersistedScrapMemo[];
+    warnings: string[];
+} {
+    const result = loadArrayWithValidation(
+        'local',
+        STORAGE_KEYS.SCRAP_MEMOS,
+        persistedScrapMemoSchema,
+        'memos',
+        options,
+    );
+    const warnings = [...result.warnings];
+    const seen = new Set<string>();
+    const deduped: PersistedScrapMemo[] = [];
+    let modified = false;
+
+    for (const memo of result.data) {
+        if (seen.has(memo.id)) {
+            warnings.push(
+                `メモ（ID=${memo.id}）が重複していたため除外しました。`,
+            );
+            modified = true;
+            continue;
+        }
+        seen.add(memo.id);
+        deduped.push(memo);
+    }
+
+    let finalMemos = deduped;
+    if (deduped.length > LIMITS.MEMO_MAX) {
+        warnings.push(
+            `メモの保存上限（${LIMITS.MEMO_MAX}件）を超過していたため、超過分を除外しました。`,
+        );
+        finalMemos = deduped.slice(0, LIMITS.MEMO_MAX);
+        modified = true;
+    }
+
+    const autoRepair = options?.autoRepair ?? true;
+    if (
+        autoRepair &&
+        modified &&
+        !hasVersionMismatch('local', STORAGE_KEYS.SCRAP_MEMOS)
+    ) {
+        saveScrapMemos(finalMemos);
+    }
+
+    return { data: finalMemos, warnings };
+}
+
+export function saveScrapMemos(memos: PersistedScrapMemo[]): boolean {
+    return setItem('local', STORAGE_KEYS.SCRAP_MEMOS, {
+        version: SCHEMA_VERSION,
+        memos,
     });
 }
 

@@ -24,6 +24,7 @@
 | ユーザー定義カテゴリ     | `u_cat_`       | `u_cat_<uuid>`                 | 可                                          |
 | ユーザー定義装備         | `u_eq_`        | `u_eq_<uuid>`                  | 可                                          |
 | ユーザー定義任務         | `u_ms_`        | `u_ms_<uuid>`                  | 可                                          |
+| ユーザー定義メモ         | `u_memo_`      | `u_memo_<uuid>`                | 可                                          |
 
 公式 ID を新規採番する際の形式と採番元については、`scripts/README.md` の ID 体系を参照のこと。ユーザー定義データの ID には `crypto.randomUUID()` を用いる。発行済みの ID は変更してはならない。削除した ID も再利用してはならない。
 
@@ -39,6 +40,11 @@
 - 1 任務あたりの要求件数: 1〜10 件（同一 `kind:id` の重複不可）
 - 1 要求あたりの必要数（マスタ・フォーム共通）: 1〜30 の整数
 - 任務の同時選択数: 最大 8 件
+- 廃棄メモ件数: 最大 10 件
+- 廃棄メモ名: 1〜30 文字
+- 1 メモあたりの登録任務数: 最大 8 件（同一任務 ID の重複不可）
+- 1 メモあたりの登録装備項目数: 最大 30 件（同一 `kind:id` の重複不可）
+- 廃棄メモのカウント値: 0〜999 の整数
 - 危険文字列検査（`safeString`）: `<script`・`<iframe`・`javascript:`・`on<word>=`（大文字小文字不問）を拒否する。
 
 #### 検証タイミング
@@ -103,6 +109,7 @@
 | `ksp_user_equipments`  | `{ version: string, equipments: PersistedEquipment[] }` | `{ version: SCHEMA_VERSION, equipments: [] }` | ユーザー定義装備                           |
 | `ksp_user_missions`    | `{ version: string, missions: PersistedMission[] }`     | `{ version: SCHEMA_VERSION, missions: [] }`   | ユーザー定義任務                           |
 | `ksp_cleared_missions` | `{ version: string, missionIds: string[] }`             | `{ version: SCHEMA_VERSION, missionIds: [] }` | クリア済み任務 ID 一覧                     |
+| `ksp_scrap_memos`      | `{ version: string, memos: PersistedScrapMemo[] }`      | `{ version: SCHEMA_VERSION, memos: [] }`      | 廃棄メモ（対象任務 ID・廃棄カウント一覧）  |
 | `ksp_about_shown`      | 生文字列 `'true'`                                       | 未保存                                        | 初回の「使い方・アプリ情報」表示済みフラグ |
 | `ksp_read_notice_ids`  | `string[]`（`${id}:${fnv1a8hex}` 形式の既読キー配列）   | `[]`                                          | お知らせの既読管理                         |
 | `ksp_theme`            | 生文字列 `'light'` または `'dark'`                      | 未保存                                        | テーマ設定（未保存時は OS 設定を参照）     |
@@ -126,6 +133,7 @@ URL パラメータには `base`（ベース任務 ID 1 件）と `aux`（補助
 
 - 選択状態 URL の復元は初回ロード時に実行される。有効な任務が 1 件以上得られた場合は周期・カテゴリ・テキスト検索の絞り込みが初期化され、SessionStorage への保存成功後に `window.history.replaceState` によって `base` と `aux` のみが URL から除去される。有効な任務が 1 件も得られなかった場合は、SessionStorage からの通常復元へフォールバックしたうえで `base` と `aux` が URL から除去される。
 - ユーザー定義任務（UI 上の「自作」任務）の ID を含む URL は、復元先にも同一 ID の任務が存在する場合に限り復元される。
+- 廃棄メモは選択状態 URL および計算結果 JSON のいずれにも含めない。
 
 #### 計算結果 JSON コピー（`ScrapResultExport`）
 

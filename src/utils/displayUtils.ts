@@ -5,6 +5,7 @@ import {
     type RequirementKind,
 } from '../schema';
 import type { CategoryDeletionImpact, RequirementLookup } from '../domain';
+import type { MemoEntry } from '../schema';
 
 export const PERIOD_LABELS: Record<Period, string> = {
     Daily: 'デイリー',
@@ -99,6 +100,70 @@ export function formatRequirementWithCount(
 ): string {
     const name = getRequirementDisplayName(req, lookup);
     return `${formatRequirementLabel(name, req.kind)}×${req.count}`;
+}
+
+/** `category` および `categoryGroup` の名称に `系装備` を付与する（既に `系装備` で終わる場合は重複付与しない）。`equipment` はそのまま返す。 */
+export function formatMemoEntryLabel(
+    name: string,
+    kind: RequirementKind,
+): string {
+    if (kind === REQUIREMENT_KIND.EQUIPMENT) return name;
+    return name.endsWith('系装備') ? name : `${name}系装備`;
+}
+
+/**
+ * `lookup` からメモ項目の表示ラベル・欠損状態・アイコン用 `categoryId` を解決する。
+ * 欠損時は `isMissing: true`・`categoryId: ''`・種別ごとの削除済みラベルを返す。
+ */
+export function getMemoEntryDisplayLabel(
+    entry: Pick<MemoEntry, 'kind' | 'id'>,
+    lookup: RequirementLookup,
+): { label: string; isMissing: boolean; categoryId: string } {
+    if (entry.kind === REQUIREMENT_KIND.EQUIPMENT) {
+        const equipment = lookup.equipments.get(entry.id);
+        if (!equipment) {
+            return {
+                label: DELETED_LABELS.EQUIPMENT,
+                isMissing: true,
+                categoryId: '',
+            };
+        }
+        return {
+            label: equipment.name,
+            isMissing: false,
+            categoryId: equipment.categoryId,
+        };
+    }
+
+    if (entry.kind === REQUIREMENT_KIND.CATEGORY) {
+        const category = lookup.categories.get(entry.id);
+        if (!category) {
+            return {
+                label: DELETED_LABELS.CATEGORY,
+                isMissing: true,
+                categoryId: '',
+            };
+        }
+        return {
+            label: formatMemoEntryLabel(category.name, entry.kind),
+            isMissing: false,
+            categoryId: category.id,
+        };
+    }
+
+    const group = lookup.requirementCategoryGroups.get(entry.id);
+    if (!group) {
+        return {
+            label: DELETED_LABELS.CATEGORY_GROUP,
+            isMissing: true,
+            categoryId: '',
+        };
+    }
+    return {
+        label: formatMemoEntryLabel(group.name, entry.kind),
+        isMissing: false,
+        categoryId: group.id,
+    };
 }
 
 export function buildCategoryDeletionMessage(

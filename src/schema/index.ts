@@ -23,6 +23,7 @@ export {
     categoryIdSchema,
     equipmentIdSchema,
     missionIdSchema,
+    memoIdSchema,
     nonNegativeInteger,
 } from './base';
 
@@ -66,6 +67,16 @@ export {
     type SelectedMissionEntry,
     type SelectedMissions,
 } from './mission';
+
+export {
+    memoEntrySchema,
+    type MemoEntry,
+    persistedScrapMemoSchema,
+    type PersistedScrapMemo,
+    scrapMemosArraySchema,
+    scrapMemosDataSchema,
+    type ScrapMemosData,
+} from './memo';
 
 export {
     noticeSchema,

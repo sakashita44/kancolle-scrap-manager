@@ -5,6 +5,7 @@ import {
     ClipboardList,
     Flag,
     Layers3,
+    NotebookPen,
     Plus,
     X,
 } from 'lucide-react';
@@ -20,7 +21,13 @@ import {
     type ComparisonDisplayStatus,
     type ComparisonItem,
 } from '../domain';
-import { LIMITS, PERIOD_ORDER, SOURCE, type Period } from '../schema';
+import {
+    LIMITS,
+    PERIOD_ORDER,
+    SOURCE,
+    type Period,
+    type RequirementKind,
+} from '../schema';
 import {
     selectAllMissions,
     selectAllSelectedIds,
@@ -32,6 +39,8 @@ import {
 import {
     buildScrapResultJson,
     cn,
+    encodeRequirementKey,
+    formatMemoEntryLabel,
     formatRequirementLabel,
     getPeriodLabel,
     groupScrapListByCategory,
@@ -375,9 +384,29 @@ function PlanContent({
     const deselectBaseMission = useStore((s) => s.deselectBaseMission);
     const deselectMission = useStore((s) => s.deselectMission);
     const clearSelection = useStore((s) => s.clearSelection);
+    const scrapMemos = useStore((s) => s.scrapMemos);
+    const activeMemoId = useStore((s) => s.activeMemoId);
+    const setActiveMemoId = useStore((s) => s.setActiveMemoId);
+    const setMemoDrawerOpen = useStore((s) => s.setMemoDrawerOpen);
+    const createScrapMemo = useStore((s) => s.createScrapMemo);
+    const replaceMemoMissions = useStore((s) => s.replaceMemoMissions);
+    const addEntryToMemo = useStore((s) => s.addEntryToMemo);
     const [candidates, setCandidates] = useState(false);
     const [manual, setManual] = useState('');
+    const [saveMemoModal, setSaveMemoModal] = useState(false);
     const count = selected.length;
+
+    const activeMemo =
+        scrapMemos.find((m) => m.id === activeMemoId) ?? scrapMemos[0] ?? null;
+    const activeMemoEntryKeys = useMemo(
+        () =>
+            new Set(
+                (activeMemo?.entries ?? []).map((e) =>
+                    encodeRequirementKey(e.kind, e.id),
+                ),
+            ),
+        [activeMemo],
+    );
 
     useEffect(() => {
         if (count === 0) setCandidates(false);
@@ -417,6 +446,84 @@ function PlanContent({
     const baseMissionName = baseMission
         ? (missionMap.get(baseMission.missionId)?.name ?? '')
         : '';
+
+    const handleAddToMemo = (
+        kind: RequirementKind,
+        id: string,
+        rawName: string,
+    ) => {
+        const displayLabel = formatMemoEntryLabel(rawName, kind);
+        let targetMemo = activeMemo;
+        if (!targetMemo) {
+            const created = createScrapMemo();
+            if (!created.memo) {
+                notify(`メモは最大${LIMITS.MEMO_MAX}件までです`);
+                return;
+            }
+            targetMemo = created.memo;
+            setActiveMemoId(targetMemo.id);
+        }
+        const result = addEntryToMemo(targetMemo.id, { kind, id });
+        if (result.status === 'added') {
+            notify(
+                result.saved
+                    ? `「${targetMemo.title}」に${displayLabel}を追加しました`
+                    : `「${targetMemo.title}」に${displayLabel}を追加しましたが、保存できませんでした`,
+            );
+        } else if (result.status === 'exists') {
+            notify(`${displayLabel}は「${targetMemo.title}」に登録済みです`);
+        } else if (result.status === 'limit') {
+            notify(
+                `1 つのメモに登録できる装備項目は最大${LIMITS.MEMO_ENTRIES_MAX}件までです`,
+            );
+        }
+    };
+
+    const createMemoFromSelection = () => {
+        const result = createScrapMemo({ missionIds: selected });
+        setSaveMemoModal(false);
+        if (!result.memo) {
+            notify(`メモは最大${LIMITS.MEMO_MAX}件までです`);
+            return;
+        }
+        setActiveMemoId(result.memo.id);
+        setMemoDrawerOpen(true);
+        notify(
+            result.saved
+                ? `「${result.memo.title}」を作成し、選択中の任務を保存しました`
+                : `「${result.memo.title}」を作成しましたが、保存できませんでした`,
+        );
+    };
+
+    const overwriteMemoWithSelection = () => {
+        if (!activeMemo) return;
+        const result = replaceMemoMissions(activeMemo.id, selected);
+        setSaveMemoModal(false);
+        setActiveMemoId(activeMemo.id);
+        setMemoDrawerOpen(true);
+        const extra =
+            result.addedEquipmentCount > 0
+                ? `（名指し装備 ${result.addedEquipmentCount} 件を追加）`
+                : '';
+        notify(
+            result.saved
+                ? `「${activeMemo.title}」の任務を上書きしました${extra}`
+                : `「${activeMemo.title}」を更新しましたが、保存できませんでした${extra}`,
+        );
+    };
+
+    const handleSaveSelectionToMemo = () => {
+        if (count === 0) return;
+        if (!activeMemo) {
+            createMemoFromSelection();
+            return;
+        }
+        if (activeMemo.missionIds.length === 0) {
+            overwriteMemoWithSelection();
+            return;
+        }
+        setSaveMemoModal(true);
+    };
 
     return (
         <div className="plan-stack">
@@ -530,6 +637,16 @@ function PlanContent({
                         任務一覧から最大 {max} 件まで選択できます
                     </p>
                 )}
+                <div className="selected-memo-bar">
+                    <button
+                        className="button memo-save-button"
+                        disabled={!count}
+                        onClick={handleSaveSelectionToMemo}
+                    >
+                        <NotebookPen />
+                        <span>選択中の任務をメモへ保存</span>
+                    </button>
+                </div>
             </section>
 
             <section className="plan-card" aria-label="廃棄リスト">
@@ -571,20 +688,51 @@ function PlanContent({
                                         {section.totalCount} 個
                                     </strong>
                                 </div>
-                                {section.items.map((item, j) => (
-                                    <div key={j} className="spread">
-                                        <span className="result-item-name">
-                                            <EquipmentMark
-                                                category={sectionCategoryId}
-                                                name={item.name}
-                                            />
-                                            <span>{item.name}</span>
-                                        </span>
-                                        <b className="tabular-nums">
-                                            ×{item.count}
-                                        </b>
-                                    </div>
-                                ))}
+                                {section.items.map((item) => {
+                                    const entryKey = encodeRequirementKey(
+                                        'equipment',
+                                        item.id,
+                                    );
+                                    const inMemo =
+                                        activeMemoEntryKeys.has(entryKey);
+                                    const memoButtonLabel = inMemo
+                                        ? item.name + 'はメモに登録済み'
+                                        : item.name + 'をメモに追加';
+                                    return (
+                                        <div key={item.id} className="spread">
+                                            <span className="result-item-name">
+                                                <EquipmentMark
+                                                    category={sectionCategoryId}
+                                                    name={item.name}
+                                                />
+                                                <span>{item.name}</span>
+                                            </span>
+                                            <span className="result-item-tail">
+                                                <button
+                                                    className={cn(
+                                                        'icon-button memo-quick-add',
+                                                        inMemo && 'is-added',
+                                                    )}
+                                                    aria-label={memoButtonLabel}
+                                                    aria-pressed={inMemo}
+                                                    title={memoButtonLabel}
+                                                    onClick={() =>
+                                                        handleAddToMemo(
+                                                            'equipment',
+                                                            item.id,
+                                                            item.name,
+                                                        )
+                                                    }
+                                                >
+                                                    <NotebookPen />
+                                                </button>
+                                                <b className="result-item-count tabular-nums">
+                                                    ×{item.count}
+                                                </b>
+                                            </span>
+                                        </div>
+                                    );
+                                })}
                                 {section.remainder > 0 && (
                                     <div className="spread">
                                         <span className="result-item-name">
@@ -593,9 +741,63 @@ function PlanContent({
                                             />
                                             <span>種別不問</span>
                                         </span>
-                                        <b className="tabular-nums">
-                                            ×{section.remainder}
-                                        </b>
+                                        <span className="result-item-tail">
+                                            {section.remainderTarget &&
+                                                (() => {
+                                                    const target =
+                                                        section.remainderTarget;
+                                                    const entryKey =
+                                                        encodeRequirementKey(
+                                                            target.kind,
+                                                            target.id,
+                                                        );
+                                                    const inMemo =
+                                                        activeMemoEntryKeys.has(
+                                                            entryKey,
+                                                        );
+                                                    const label =
+                                                        formatMemoEntryLabel(
+                                                            target.name,
+                                                            target.kind,
+                                                        );
+                                                    const memoButtonLabel =
+                                                        inMemo
+                                                            ? label +
+                                                              'はメモに登録済み'
+                                                            : label +
+                                                              'をメモに追加';
+                                                    return (
+                                                        <button
+                                                            className={cn(
+                                                                'icon-button memo-quick-add',
+                                                                inMemo &&
+                                                                    'is-added',
+                                                            )}
+                                                            aria-label={
+                                                                memoButtonLabel
+                                                            }
+                                                            aria-pressed={
+                                                                inMemo
+                                                            }
+                                                            title={
+                                                                memoButtonLabel
+                                                            }
+                                                            onClick={() =>
+                                                                handleAddToMemo(
+                                                                    target.kind,
+                                                                    target.id,
+                                                                    target.name,
+                                                                )
+                                                            }
+                                                        >
+                                                            <NotebookPen />
+                                                        </button>
+                                                    );
+                                                })()}
+                                            <b className="result-item-count tabular-nums">
+                                                ×{section.remainder}
+                                            </b>
+                                        </span>
                                     </div>
                                 )}
                             </section>
@@ -639,6 +841,36 @@ function PlanContent({
                 </div>
             </section>
 
+            {saveMemoModal && activeMemo && (
+                <Modal title="メモへ保存" close={() => setSaveMemoModal(false)}>
+                    <p>
+                        「{activeMemo.title}」にはすでに{' '}
+                        {activeMemo.missionIds.length}{' '}
+                        件の任務が登録されています。上書きすると対象任務が置き換わります（入力済みのカウントは残ります）。
+                    </p>
+                    <div className="form-actions">
+                        <button
+                            className="button"
+                            onClick={() => setSaveMemoModal(false)}
+                        >
+                            キャンセル
+                        </button>
+                        <button
+                            className="button"
+                            disabled={scrapMemos.length >= LIMITS.MEMO_MAX}
+                            onClick={createMemoFromSelection}
+                        >
+                            新しいメモを作成
+                        </button>
+                        <button
+                            className="button primary"
+                            onClick={overwriteMemoWithSelection}
+                        >
+                            「{activeMemo.title}」の任務を上書き
+                        </button>
+                    </div>
+                </Modal>
+            )}
             {manual && (
                 <Modal title="手動でコピー" close={() => setManual('')}>
                     <p>
@@ -658,9 +890,16 @@ function PlanContent({
     );
 }
 
-export function ScrapPlan({ notify }: { notify: Notify }) {
+export function ScrapPlan({
+    notify,
+    onOpenMemo,
+}: {
+    notify: Notify;
+    onOpenMemo: () => void;
+}) {
     const plan = usePlan();
     const count = useStore(selectAllSelectedIds).length;
+    const memoCount = useStore((s) => s.scrapMemos.length);
     const [open, setOpen] = useState(false);
     const { toastMessage, showToast } = useToast();
     return (
@@ -668,14 +907,21 @@ export function ScrapPlan({ notify }: { notify: Notify }) {
             <aside className="desktop-plan" aria-label="廃棄計画">
                 <PlanContent plan={plan} notify={notify} />
             </aside>
-            <button className="mobile-plan" onClick={() => setOpen(true)}>
-                選択中 {count} / {max} 件
-                <span>
-                    {plan.warnings.length ? '警告あり・' : ''}廃棄リスト{' '}
-                    {plan.total} 個
-                </span>
-                <ChevronUp />
-            </button>
+            <div className="mobile-dock">
+                <button className="mobile-plan" onClick={() => setOpen(true)}>
+                    選択中 {count} / {max} 件
+                    <span>
+                        {plan.warnings.length ? '警告あり・' : ''}廃棄{' '}
+                        {plan.total} 個
+                    </span>
+                    <ChevronUp />
+                </button>
+                <button className="mobile-memo" onClick={onOpenMemo}>
+                    <NotebookPen />
+                    <span>メモ ({memoCount})</span>
+                    <ChevronUp />
+                </button>
+            </div>
             {open && (
                 <Modal title="廃棄計画" close={() => setOpen(false)}>
                     <PlanContent plan={plan} notify={showToast} />

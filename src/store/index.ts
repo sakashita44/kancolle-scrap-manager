@@ -8,6 +8,7 @@ import { createDataSlice, type DataSlice } from './dataSlice';
 import { createSelectionSlice, type SelectionSlice } from './selectionSlice';
 import { createUISlice, type UISlice } from './uiSlice';
 import type { RequirementLookup } from '../domain';
+import { formatMemoEntryLabel } from '../utils';
 import {
     SOURCE,
     REQUIREMENT_KIND,
@@ -306,6 +307,65 @@ export const selectRequirementOptions = createSelector(
             ...categoryGroupOptions,
             ...categoryOptions,
             ...equipmentOptions,
+        ];
+    },
+);
+
+/**
+ * 廃棄メモのカウント追加 UI 向けの選択肢一覧を返す。
+ * `selectRequirementOptions` とは並び順とラベル形式が異なる。
+ * - 並び順は `equipment` → `category` → `categoryGroup`
+ * - `label` は `equipment` を装備名そのまま、`category` / `categoryGroup` を `formatMemoEntryLabel` 適用済み（`系装備` 付き）にする
+ * - `group` は所属カテゴリ名 / `'カテゴリ'` / `'複合カテゴリ'`
+ */
+export const selectMemoEntryOptions = createSelector(
+    [
+        selectAllRequirementCategoryGroups,
+        selectAllCategories,
+        selectAllEquipments,
+        selectGetCategoryName,
+    ],
+    (
+        allRequirementCategoryGroups: RequirementCategoryGroup[],
+        allCategories: Category[],
+        allEquipments: Equipment[],
+        getCategoryName: (id: string) => string,
+    ): {
+        kind: RequirementKind;
+        id: string;
+        label: string;
+        group: string;
+    }[] => {
+        const equipmentOptions = allEquipments.map((eq) => ({
+            kind: REQUIREMENT_KIND.EQUIPMENT,
+            id: eq.id,
+            label: eq.name,
+            group: getCategoryName(eq.categoryId),
+        }));
+
+        const categoryOptions = allCategories.map((cat) => ({
+            kind: REQUIREMENT_KIND.CATEGORY,
+            id: cat.id,
+            label: formatMemoEntryLabel(cat.name, REQUIREMENT_KIND.CATEGORY),
+            group: 'カテゴリ',
+        }));
+
+        const categoryGroupOptions = allRequirementCategoryGroups.map(
+            (group) => ({
+                kind: REQUIREMENT_KIND.CATEGORY_GROUP,
+                id: group.id,
+                label: formatMemoEntryLabel(
+                    group.name,
+                    REQUIREMENT_KIND.CATEGORY_GROUP,
+                ),
+                group: '複合カテゴリ',
+            }),
+        );
+
+        return [
+            ...equipmentOptions,
+            ...categoryOptions,
+            ...categoryGroupOptions,
         ];
     },
 );
