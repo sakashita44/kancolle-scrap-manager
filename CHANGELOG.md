@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- 装備・カテゴリの廃棄数と対象任務の進捗を複数タブ形式で管理し、進捗バーで確認できる廃棄メモ機能を追加した。画面下部のインデックスバーから開閉でき、「廃棄リスト」からの項目追加と、選択中の任務との保存・反映に対応する (#209)
+
 ## [2.4.0] - 2026-12-30
 
 ### Added

@@ -7,6 +7,7 @@
 - 廃棄リスト計算（`src/domain/scrapCalculation.ts`: `calculateScrapList`）: 複数任務の重複要求を合計ではなく最大値（MAX）で集計し、一方向の包含関係（個別装備からカテゴリおよび複合カテゴリへ、カテゴリから複合カテゴリへ）に従って重複分を差し引き、必要最小限の廃棄数を算出する。
 - ベース任務の達成状況比較（`src/domain/scrapComparison.ts`: `calculateScrapOverview` / `calculateScrapComparison`）: ベース任務単独で包含関係を解決した要求に対し、補助任務群から算出した廃棄リストの廃棄数を具体性の高い順（個別装備、カテゴリ、複合カテゴリの順）に充当し、二重計上せずに過不足を算出する。
 - 同時廃棄候補の探索（`src/domain/missionCompatibility.ts`: `evaluateMissionCompatibility` / `getCompatibleMissions`）: 未選択かつ未クリアの任務のうち、選択中の任務へ追加したときの廃棄数の増加が少ない候補を算出する。
+- 廃棄メモの進捗計算（`src/domain/scrapMemo.ts`: `calculateMemoMissionProgress`）: メモ内の廃棄カウントを、登録された各任務の要求に対して一方向の包含関係（個別装備から所属カテゴリ・複合カテゴリへ、カテゴリから所属複合カテゴリへ）で合算し、要求別の達成数・残数・達成状態を算出する。カテゴリや複合カテゴリのカウントを個別装備の要求には計上しない。
 
 ## 計算例
 
