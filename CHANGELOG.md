@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - 計算時に検出された参照切れ等の警告を画面上部の警告バナーへ表示するようにした (#197)
 - llms.txt をアプリ概要・URLクエリ仕様・データ範囲・公式任務一覧のみの簡潔な構成へ軽量化し、計算結果のJSONコピーも最小構造へ整理した (#198)
 - 画面全体をフル幅フラット2ペイン構成へ刷新し、データ管理モーダルの一元化、6周期インライン確認によるクリア状況リセット、プログレスバー形式のベース任務達成状況、日本語周期ラベル、および全UI文言の統一を実施した (#199)
+- README・AGENTS.md・scripts/README.md および docs/ 配下の仕様書・運用手順書を現行実装と責務境界に合わせて刷新し、不要になった文書（design.md・ui_specification.md・progress.md・qa_checklist.md・import_export.md）を削除した (#200)
 
 ### Removed
 

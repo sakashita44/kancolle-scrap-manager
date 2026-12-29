@@ -1,545 +1,140 @@
-# データスキーマ仕様
+# データ構造・永続化仕様
 
-## 概要
+この文書は、本アプリのマスタデータ、ユーザーデータ、ブラウザストレージ、URL クエリ、計算結果 JSON のデータ構造、およびバリデーション規則を定める。実装の詳細を確認するときは、`src/schema/`、`src/store/storage.ts`、および `src/utils/scrapResultExport.ts` を参照のこと。
 
-本文書では,艦これ工廠任務廃棄マネージャーで使用する全データ構造を定義する.マスタデータ(アプリバンドル)とエクスポート/インポートで使用するJSON形式は共通の構造を持つ.
+## 共通規約
 
-## バージョニング
+### 永続化形式とランタイム形式
 
-全JSONファイルは`version`フィールドを持ち,Semantic Versioning (vX.Y.Z) に従う.
+保存データ（JSON ファイル・LocalStorage・計算結果 JSON）には `source` プロパティを含めてはならない。`source`（`'master'` または `'user'`）は `src/store/index.ts` が実行時に付与する。
 
-- **Major (X)**: スキーマ構造の非互換変更(フィールドの削除,型変更など)
-- **Minor (Y)**: 後方互換性のある追加(新規フィールド,データ追加)
-- **Patch (Z)**: データ修正(誤字訂正,バグ修正)
+- 永続化形式（`PersistedCategory` / `PersistedEquipment` / `PersistedMission` / `PersistedRequirementCategoryGroup`）: ファイルおよび LocalStorage へ保存する形式
+- ランタイム形式（`Category` / `Equipment` / `Mission` / `RequirementCategoryGroup`）: 永続化形式へ `source` を付与したメモリ上の形式
 
-現在のスキーマバージョン: `2.0.0`
+マスタデータ JSON およびユーザーデータの各コンテナオブジェクトの `version` は `SCHEMA_VERSION = '2.0.0'` である。
 
-## データ構造の2つの形式
+### ID 規則
 
-本アプリケーションのデータ構造には2つの形式が存在する.
+| データ種別               | プレフィックス | 例                             | 削除可否（詳細は `docs/maintenance.md`）    |
+| :----------------------- | :------------- | :----------------------------- | :------------------------------------------ |
+| 公式カテゴリ             | `m_cat_`       | `m_cat_small_caliber_main_gun` | 不可（廃止時は名称を「【廃止】...」へ変更） |
+| 公式要求カテゴリグループ | `m_rcg_`       | `m_rcg_radar`                  | 不可（廃止時は名称を「【廃止】...」へ変更） |
+| 公式装備                 | `m_eq_`        | `m_eq_1`                       | 不可（廃止時は名称を「【廃止】...」へ変更） |
+| 公式任務                 | `m_ms_`        | `m_ms_fd7`、`m_ms_2612_f1`     | 原則不可（終了した期間限定任務は削除運用）  |
+| ユーザー定義カテゴリ     | `u_cat_`       | `u_cat_<uuid>`                 | 可                                          |
+| ユーザー定義装備         | `u_eq_`        | `u_eq_<uuid>`                  | 可                                          |
+| ユーザー定義任務         | `u_ms_`        | `u_ms_<uuid>`                  | 可                                          |
 
-### 永続化形式（JSONスキーマ）
+公式 ID を新規採番する際の形式と採番元については、`scripts/README.md` の ID 体系を参照のこと。ユーザー定義データの ID には `crypto.randomUUID()` を用いる。発行済みの ID は変更してはならない。削除した ID も再利用してはならない。
 
-ファイルやLocalStorageに保存される形式.
+### バリデーション規則
 
-- `source`フィールドは**含まれない**
-- 改竄防止のため,公式/ユーザー判定情報は保存しない
+#### 入力制限と危険パターン
 
-### ランタイム形式（内部スキーマ）
+定数は `src/schema/constants.ts` の `LIMITS` に、共通型（`safeString` など）とスキーマは `src/schema/base.ts` および `src/schema/forms.ts` に定義されている。
 
-アプリケーション実行時にメモリ上で使用される形式.
+- 装備名: 1〜40 文字、同一名重複不可
+- カテゴリ名・要求カテゴリグループ名: 1〜20 文字、同一名重複不可
+- 任務名: 1〜50 文字（フォーム入力時は同一名重複不可。公式マスタデータでは同名任務を許容する）
+- 1 任務あたりの要求件数: 1〜10 件（同一 `kind:id` の重複不可）
+- 1 要求あたりの必要数（マスタ・フォーム共通）: 1〜30 の整数
+- 任務の同時選択数: 最大 8 件
+- 危険文字列検査（`safeString`）: `<script`・`<iframe`・`javascript:`・`on<word>=`（大文字小文字不問）を拒否する。
 
-- `source`フィールドが**自動付与される**（`"master"` または `"user"`）
-- データソース（公式マスタバンドル/LocalStorage）に基づいて判定
-- コンポーネントはZustand storeのセレクタ経由でこの形式を使用
+#### 検証タイミング
 
-**重要**: 本仕様書の型定義は**永続化形式**を基本とし,ランタイムで追加されるフィールドは明示的に記載する.
+- ビルド前検証: `npm run validate:data`（`npm run build` の `prebuild` でも実行される）がマスタ 4 ファイル（`categories.json`・`equipments.json`・`requirementCategoryGroups.json`・`missions.json`）のスキーマおよび参照整合性と、`notices.json` のスキーマを検証する。`masterDataMetadata.json` は自動検証の対象外である。
+- 実行時検証: LocalStorage 読み込み時および他タブ同期時の破損データ除外と自動修復の方針は `docs/error_handling.md` を参照のこと。
 
-## ID規則
+## 媒体別のデータ形式
 
-各データは`id`フィールドで識別する.
+### マスタデータ形式
 
-| データ種別               | IDプレフィックス（推奨） | フォーマット例       | データソース | 生成方法              | 削除可否 |
-| :----------------------- | :----------------------- | :------------------- | :----------- | :-------------------- | :------- |
-| 公式カテゴリ             | `m_cat_`                 | `m_cat_gun_s`        | 公式マスタ   | 手動定義              | 不可     |
-| 公式要求カテゴリグループ | `m_rcg_`                 | `m_rcg_radar`        | 公式マスタ   | 手動定義              | 不可     |
-| 公式装備                 | `m_eq_`                  | `m_eq_12cm_gun`      | 公式マスタ   | 手動定義              | 不可     |
-| 公式任務                 | `m_ms_`                  | `m_ms_daily_scrap_1` | 公式マスタ   | 手動定義              | 不可     |
-| ユーザーカテゴリ         | `u_cat_`                 | `u_cat_<UUID>`       | LocalStorage | `crypto.randomUUID()` | 可       |
-| ユーザー装備             | `u_eq_`                  | `u_eq_<UUID>`        | LocalStorage | `crypto.randomUUID()` | 可       |
-| ユーザー任務             | `u_ms_`                  | `u_ms_<UUID>`        | LocalStorage | `crypto.randomUUID()` | 可       |
+`src/data/` 配下の JSON ファイルはすべてビルド時に静的インポートされる。
 
-### ID生成ルール
+#### `categories.json`
 
-- **プレフィックスは推奨レベル**: `m_` / `u_` および `cat_` / `eq_` / `ms_` のプレフィックスは可読性のため推奨されるが,必須ではない
-- **公式マスタ**: 英数字とアンダースコアのみ使用し,可読性を重視する
-- **ユーザー定義**: 任意の文字列を使用可能. 一意性を保証するため`crypto.randomUUID()`の使用を推奨
-- **不変性**: IDは一度発行したら変更不可(参照整合性の維持のため)
-- **公式/ユーザー判定**: データ読み込み時に自動判定（公式マスタから取得したデータには`source: "master"`,LocalStorageから取得したデータには`source: "user"`をランタイムで付与）
+- トップレベル: `version`（文字列）、`categories`（配列）
+- 要素（`.strict()`）: `id`（`categoryIdSchema`）、`name`（`safeString`）、`order`（0 以上の整数）
+- 配列制約: `id` と `name` の重複を禁止する。
 
-## 表示順序の管理
+#### `equipments.json`
 
-各データは`order`フィールドで表示順序を制御する.
+- トップレベル: `version`（文字列）、`equipments`（配列）
+- 要素（`.strict()`）: `id`（`equipmentIdSchema`）、`name`（`safeString`）、`categoryId`（`categoryIdSchema`）、`order`（0 以上の整数）
+- 配列制約: `id` と `name` の重複を禁止する。
 
-### orderの仕様
+#### `requirementCategoryGroups.json`
 
-- **型**: 整数（Number）
-- **ソート順**: ランタイムで付与される`source`フィールドで公式/ユーザーを分離後,`order`の昇順でソート
-- **ユーザー追加時**: 同じデータソース（LocalStorage）内の最大値+1を自動設定（カテゴリに関係なく0から通し番号）
+`reqs[].kind = "categoryGroup"` が参照する定義であり、UI 上では「複合カテゴリ」と表記される。
 
-#### 装備データのorder割り振りルール
+- トップレベル: `version`（文字列）、`requirementCategoryGroups`（配列）
+- 要素（`.strict()`）: `id`（`m_rcg_` プレフィックスの後に 1 文字以上必須）、`name`（`safeString`、20 文字以内）、`categoryIds`（1 件以上・重複禁止のカテゴリ ID 配列）、`order`（0 以上の整数）
+- 配列制約: `id` と `name` の重複を禁止する。
 
-**公式マスタ装備**:
+#### `missions.json`
 
-- カテゴリごとに100番台区切り
-    - 小口径主砲: 100, 101, 102...
-    - 中口径主砲: 200, 201, 202...
-    - 大口径主砲: 300, 301, 302...
-    - 機銃: 400, 401, 402...
-    - 以降同様に100刻みで区切る
+- トップレベル: `version`（文字列）、`missions`（配列）
+- 要素（`.strict()`）: `id`（`missionIdSchema`）、`name`（`safeString`）、`period`（`Daily` / `Weekly` / `Monthly` / `Quarterly` / `Yearly` / `OneTime`）、`order`（0 以上の整数）、`reqs`（要求配列）
+- `reqs` の要素: `kind`（`category` / `equipment` / `categoryGroup`）、`id`（1 文字以上の文字列）、`count`（1〜30 の整数）
+- 配列制約: `id` の重複を禁止する。同名任務は公式データ上許容される。
+- `order` の採番: `scripts/build_masters.py` が period 順・Wiki ID 順の全体連番（0 からの昇順）を割り振る。`selectAllMissions` は `source`（`master`、`user` の順）を最優先キー、同一 `source` 内の `order` の昇順を第 2 キーとして並べる。
 
-**ユーザー定義装備**:
+#### `notices.json`
 
-- 0から順に自動採番（カテゴリに関係なく通し番号）
+- トップレベル: `version`（文字列）、`notices`（配列）
+- 要素（`.strict()`）: `id`（1 文字以上の文字列）、`type`（`critical` / `error` / `warning` / `info`）、`message`（`safeString`）
+- 配列制約: `id` の重複を禁止する。
+- `type` の運用上の位置づけは `docs/error_handling.md` を参照のこと。
 
-**表示順序**: `source` → `order` の順でソートされるため、公式装備 → ユーザー装備の順に表示される.
+#### `masterDataMetadata.json`
 
-詳細は `docs/maintenance.md` を参照.
+- `updatedAt`: マスタデータの最終更新日（`YYYY-MM-DD` 形式）。更新判定と保守手順は `docs/maintenance.md` に定める。
 
-#### 任務データのorder割り振りルール
+### ブラウザストレージ仕様
 
-**公式マスタ任務**:
+すべてのキー名は `src/schema/constants.ts` の `STORAGE_KEYS` で管理する。
 
-- `period` (Daily/Weekly/Monthly等) ごとにグループ化
-- 各期間内で0から順に採番
+#### LocalStorage（同一ブラウザの全タブで共有）
 
-**ユーザー定義任務**:
+| キー名                 | 保存形式・型                                            | 既定値（未保存時）                            | 用途                                       |
+| :--------------------- | :------------------------------------------------------ | :-------------------------------------------- | :----------------------------------------- |
+| `ksp_user_categories`  | `{ version: string, categories: PersistedCategory[] }`  | `{ version: SCHEMA_VERSION, categories: [] }` | ユーザー定義カテゴリ                       |
+| `ksp_user_equipments`  | `{ version: string, equipments: PersistedEquipment[] }` | `{ version: SCHEMA_VERSION, equipments: [] }` | ユーザー定義装備                           |
+| `ksp_user_missions`    | `{ version: string, missions: PersistedMission[] }`     | `{ version: SCHEMA_VERSION, missions: [] }`   | ユーザー定義任務                           |
+| `ksp_cleared_missions` | `{ version: string, missionIds: string[] }`             | `{ version: SCHEMA_VERSION, missionIds: [] }` | クリア済み任務 ID 一覧                     |
+| `ksp_about_shown`      | 生文字列 `'true'`                                       | 未保存                                        | 初回の「使い方・アプリ情報」表示済みフラグ |
+| `ksp_read_notice_ids`  | `string[]`（`${id}:${fnv1a8hex}` 形式の既読キー配列）   | `[]`                                          | お知らせの既読管理                         |
+| `ksp_theme`            | 生文字列 `'light'` または `'dark'`                      | 未保存                                        | テーマ設定（未保存時は OS 設定を参照）     |
 
-- 0から順に自動採番（期間に関係なく通し番号）
-- 同一period内での順序のみ意味を持つ
+#### SessionStorage（タブごとに独立）
 
-### sourceフィールドの自動付与
-
-JSONファイルには`source`フィールドは含まれない. データ読み込み時にシステムが自動的に付与する:
-
-- **公式マスタデータ** (`src/data/*.json` バンドル): `source: "master"` を付与
-- **LocalStorageデータ** (`src/store/storage.ts`): `source: "user"` を付与
-
-これによりユーザーが`source`を改竄することを防ぎ,データ整合性を保証する.
-
-### ソートロジック例
-
-```typescript
-// カテゴリ・装備・任務共通
-items.sort((a, b) => {
-    // 公式優先（sourceはデータ読み込み時に自動付与済み）
-    if (a.source !== b.source) return a.source === 'master' ? -1 : 1;
-    // 同じグループ内ではorder順
-    return a.order - b.order;
-});
-```
-
-## データ構造定義
-
-### カテゴリマスタデータ (categories.json)
-
-```json
-{
-    "version": "1.0.0",
-    "categories": [
-        {
-            "id": "m_cat_gun_s",
-            "name": "小口径主砲",
-            "order": 1
-        },
-        {
-            "id": "m_cat_gun_m",
-            "name": "中口径主砲",
-            "order": 2
-        }
-    ]
-}
-```
-
-#### カテゴリフィールド定義
-
-| フィールド   | 型     | 必須 | 説明                 |
-| :----------- | :----- | :--- | :------------------- |
-| `version`    | String | ○    | スキーマバージョン   |
-| `categories` | Array  | ○    | カテゴリデータの配列 |
-
-#### Category オブジェクト
-
-| フィールド | 型     | 必須 | 制約      | 説明       |
-| :--------- | :----- | :--- | :-------- | :--------- |
-| `id`       | String | ○    | 一意      | カテゴリID |
-| `name`     | String | ○    | 1〜20文字 | カテゴリ名 |
-| `order`    | Number | ○    | 整数      | 表示順序   |
-
-### 装備マスタデータ (equipments.json)
-
-```json
-{
-    "version": "1.0.0",
-    "equipments": [
-        {
-            "id": "m_eq_gun_12cm",
-            "name": "12cm単装砲",
-            "categoryId": "m_cat_gun_s",
-            "order": 100
-        },
-        {
-            "id": "m_eq_gun_12_7cm",
-            "name": "12.7cm連装砲",
-            "categoryId": "m_cat_gun_s",
-            "order": 101
-        }
-    ]
-}
-```
-
-#### 装備フィールド定義
-
-| フィールド   | 型     | 必須 | 説明               |
-| :----------- | :----- | :--- | :----------------- |
-| `version`    | String | ○    | スキーマバージョン |
-| `equipments` | Array  | ○    | 装備データの配列   |
-
-#### Equipment オブジェクト（永続化形式）
-
-| フィールド   | 型     | 必須 | 制約             | 説明                                  |
-| :----------- | :----- | :--- | :--------------- | :------------------------------------ |
-| `id`         | String | ○    | 一意             | 装備ID                                |
-| `name`       | String | ○    | 1〜40文字        | 装備名                                |
-| `categoryId` | String | ○    | カテゴリIDに対応 | 所属カテゴリのID(`categories.json`内) |
-| `order`      | Number | ○    | 整数             | 表示順序                              |
-
-#### Equipment オブジェクト（ランタイム形式）
-
-ランタイムでは以下のフィールドが追加される：
-
-| フィールド | 型     | 説明                                   |
-| :--------- | :----- | :------------------------------------- |
-| `source`   | String | `"master"` または `"user"`（自動付与） |
-
-### 任務マスタデータ (missions.json)
-
-```json
-{
-    "version": "2.0.0",
-    "missions": [
-        {
-            "id": "m_ms_daily_scrap_1",
-            "name": "装備開発力の整備",
-            "period": "Daily",
-            "order": 1,
-            "reqs": [
-                {
-                    "kind": "category",
-                    "id": "m_cat_gun_s",
-                    "count": 4
-                },
-                {
-                    "kind": "equipment",
-                    "id": "m_eq_gun_12cm",
-                    "count": 1
-                }
-            ]
-        }
-    ]
-}
-```
-
-#### ルート要素
-
-| フィールド | 型     | 必須 | 説明               |
-| :--------- | :----- | :--- | :----------------- |
-| `version`  | String | ○    | スキーマバージョン |
-| `missions` | Array  | ○    | 任務データの配列   |
-
-#### Mission オブジェクト
-
-| フィールド | 型     | 必須 | 制約      | 説明             |
-| :--------- | :----- | :--- | :-------- | :--------------- |
-| `id`       | String | ○    | 一意      | 任務ID           |
-| `name`     | String | ○    | 1〜50文字 | 任務名           |
-| `period`   | Enum   | ○    | 下記参照  | 任務の周期       |
-| `order`    | Number | ○    | 整数      | 周期内表示順序   |
-| `reqs`     | Array  | ○    | 1〜10件   | 要求装備のリスト |
-
-#### period の値と表示順序
-
-周期は以下の順序で表示される（`PERIOD_ORDER`で定義）:
-
-| 値          | 説明         | 表示順 |
-| :---------- | :----------- | :----- |
-| `Daily`     | デイリー     | 1      |
-| `Weekly`    | ウィークリー | 2      |
-| `Monthly`   | マンスリー   | 3      |
-| `Quarterly` | クォータリー | 4      |
-| `Yearly`    | 年間         | 5      |
-| `OneTime`   | 単発         | 6      |
-
-#### Requirement オブジェクト
-
-| フィールド | 型     | 必須 | 制約                                             | 説明                                                 |
-| :--------- | :----- | :--- | :----------------------------------------------- | :--------------------------------------------------- |
-| `kind`     | Enum   | ○    | `"category"` / `"equipment"` / `"categoryGroup"` | カテゴリ要求 / 個別装備要求 / 複合カテゴリ要求       |
-| `id`       | String | ○    | kindに対応するID                                 | 要求するカテゴリID / 装備ID / 要求カテゴリグループID |
-| `count`    | Number | ○    | 1〜30の整数                                      | 必要数                                               |
-
-#### kindの使い分け
-
-- `category`: カテゴリ指定（例: 「小口径主砲×4」）
-    - `id`にカテゴリID（例: `m_cat_gun_s`）を指定
-    - カテゴリ内のどの装備を廃棄してもよい（種別不問）
-- `equipment`: 個別装備指定（例: 「12cm単装砲×2」）
-    - `id`に装備ID（例: `m_eq_gun_12cm`）を指定
-    - 指定した装備のみを廃棄
-- `categoryGroup`: 複合カテゴリ指定（例: 「電探系装備×2」）
-    - `id`に要求カテゴリグループID（例: `m_rcg_radar`）を指定
-    - `src/data/requirementCategoryGroups.json` で定義された複数カテゴリのいずれでも廃棄可能
-
-#### 注意事項
-
-- `reqs`配列内で同じ`kind`と`id`の組み合わせが複数回出現してはならない
-- `kind="category"`の場合,`id`がカテゴリマスタに存在しない場合は警告表示
-- `kind="equipment"`の場合,`id`が装備マスタに存在しない場合は警告表示
-- `kind="categoryGroup"`の場合,`id`が要求カテゴリグループマスタに存在しない場合は警告表示
-- 存在しないIDを参照している場合,計算時に警告を表示し,その要求は無視される
-
-### ユーザーデータ (LocalStorage)
-
-ブラウザの`localStorage`に保存されるデータ構造を定義する.
-
-#### キー一覧
-
-| キー名                      | 内容                           | データ型   | 永続化         |
-| :-------------------------- | :----------------------------- | :--------- | :------------- |
-| `ksp_app_version`           | アプリバージョン               | String     | LocalStorage   |
-| `ksp_user_categories`       | ユーザー定義カテゴリリスト     | JSON文字列 | LocalStorage   |
-| `ksp_user_equipments`       | ユーザー定義装備リスト         | JSON文字列 | LocalStorage   |
-| `ksp_user_missions`         | ユーザー定義任務リスト         | JSON文字列 | LocalStorage   |
-| `ksp_about_shown`           | About表示済みフラグ            | String     | LocalStorage   |
-| `ksp_selected_missions`     | 選択中の任務状態               | JSON文字列 | SessionStorage |
-| `ksp_filter_period`         | 周期フィルタの選択状態         | JSON文字列 | SessionStorage |
-| `ksp_filter_category`       | 装備カテゴリフィルタの選択状態 | JSON文字列 | SessionStorage |
-| `ksp_mission_list_expanded` | 任務一覧の展開状態             | JSON文字列 | SessionStorage |
-
-#### ksp_user_categories
-
-```json
-{
-    "version": "2.0.0",
-    "categories": [
-        {
-            "id": "u_cat_123e4567-e89b-12d3-a456-426614174000",
-            "name": "カスタム分類",
-            "order": 1
-        }
-    ]
-}
-```
-
-構造は`categories.json`と同一.
-
-#### ksp_user_equipments
-
-```json
-{
-    "version": "2.0.0",
-    "equipments": [
-        {
-            "id": "u_eq_123e4567-e89b-12d3-a456-426614174001",
-            "name": "カスタム砲",
-            "categoryId": "m_cat_gun_s",
-            "order": 1
-        }
-    ]
-}
-```
-
-構造は`equipments.json`と同一.
-
-#### ksp_user_missions
-
-```json
-{
-    "version": "2.0.0",
-    "missions": [
-        {
-            "id": "u_ms_123e4567-e89b-12d3-a456-426614174002",
-            "name": "カスタム任務",
-            "period": "Weekly",
-            "order": 1,
-            "reqs": [
-                {
-                    "kind": "equipment",
-                    "id": "m_eq_gun_12cm",
-                    "count": 3
-                }
-            ]
-        }
-    ]
-}
-```
-
-構造は`missions.json`と同一.
-
-#### ksp_selected_missions
-
-ベース任務と補助任務の選択状態を保持する.
-
-```json
-{
-    "baseMission": {
-        "missionId": "m_ms_daily_scrap_1"
-    },
-    "auxiliaryMissions": [
-        {
-            "missionId": "u_ms_123e4567-e89b-12d3-a456-426614174001"
-        }
-    ]
-}
-```
-
-| フィールド          | 型             | 必須 | 制約    | 説明                         |
-| :------------------ | :------------- | :--- | :------ | :--------------------------- |
-| `baseMission`       | Object \| null | ○    |         | ベース任務の選択エントリ     |
-| `auxiliaryMissions` | Array          | ○    | 最大7件 | 補助任務の選択エントリリスト |
-
-各エントリのフィールド:
-
-| フィールド  | 型     | 必須 | 制約         | 説明           |
-| :---------- | :----- | :--- | :----------- | :------------- |
-| `missionId` | String | ○    | 任務IDに対応 | 選択中の任務ID |
-
-### エクスポート/インポートデータ
-
-ユーザー定義データをエクスポート/インポートする際のJSON形式を定義する.
-
-#### 装備エクスポートデータ (kancolle_scrap_equipments_YYYYMMDD.json)
-
-装備とカテゴリを1つのファイルで出力する（参照整合性を保つため）.
-
-```json
-{
-    "version": "2.0.0",
-    "categories": [
-        {
-            "id": "u_cat_custom",
-            "name": "カスタム分類",
-            "order": 1
-        }
-    ],
-    "equipments": [
-        {
-            "id": "u_eq_abc-123",
-            "name": "カスタム砲",
-            "categoryId": "u_cat_custom",
-            "order": 1
-        }
-    ]
-}
-```
-
-`categories`配列と`equipments`配列を含む.
-
-#### 任務エクスポートデータ (kancolle_scrap_missions_YYYYMMDD.json)
-
-```json
-{
-    "version": "2.0.0",
-    "missions": [
-        {
-            "id": "u_ms_def-456",
-            "name": "カスタム任務",
-            "period": "Weekly",
-            "order": 1,
-            "reqs": [
-                {
-                    "kind": "equipment",
-                    "id": "m_eq_gun_12cm",
-                    "count": 3
-                }
-            ]
-        }
-    ]
-}
-```
-
-構造は`missions.json`と同一.
-
-#### エクスポート/インポートの仕様
-
-- **エクスポート**: 装備（カテゴリ含む）と任務を別々のファイルとしてダウンロード
-    - ファイル名: `kancolle_scrap_equipments_YYYYMMDD.json`, `kancolle_scrap_missions_YYYYMMDD.json`
-- **インポート**: 装備または任務のファイルを個別に読み込み可能
-    - ファイルの配列フィールドで自動判別
-    - 装備ファイル: `categories`配列と`equipments`配列が存在
-    - 任務ファイル: `missions`配列が存在
-- **上書き挙動**: インポート時は該当タイプの既存データを全上書き(事前警告あり)
-- **部分インポート**: 装備（カテゴリ含む）のみ,任務のみのインポートが可能
-
-## バリデーション規則
-
-### インポート時のバリデーション
-
-1. **JSON構文チェック**: 有効なJSON形式か
-1. **必須フィールドチェック**: 上記の必須フィールドが全て存在するか
-1. **型チェック**: 各フィールドの型が正しいか
-1. **ID形式チェック**: IDのプレフィックスが規則に従っているか
-1. **ID形式チェック**: ユーザー定義データのIDがプレフィックス+任意文字列の形式か（プレフィックス後が空でないこと）
-1. **文字数制限チェック**: 各フィールドの文字数が制限内か
-1. **数値範囲チェック**: `count`が1〜30の範囲内か
-1. **配列長チェック**: `reqs`が1〜10件の範囲内か
-1. **参照整合性チェック**: `id`が装備マスタまたはカテゴリマスタに存在するか(警告レベル,インポートは継続)
-1. **重複チェック**: 同一ID, 同一名称の重複がないか(警告レベル)
-
-### バリデーションエラー時の挙動（インポート時）
-
-- **エラー(Critical)**: インポートを中断し,エラーメッセージを表示
-    - 対象: 1〜8
-- **警告(Warning)**: インポートは継続するが,警告を表示
-    - 対象: 9, 10
-
-### 起動時のバリデーション
-
-起動時に以下のバリデーションを実施する:
-
-#### ユーザー定義データのバリデーション
-
-LocalStorageから読み込むユーザー定義データに対してバリデーションを実施:
-
-1. **バリデーション実施**: `src/store/storage.ts` の `loadUserCategories()` / `loadUserEquipments()` / `loadUserMissions()` 内でZodスキーマにより各データを個別チェック
-1. **バリデーション項目**: インポート時と同様
-1. **エラー時の挙動**:
-    - 破損データを特定し、配列から自動的に除外
-    - 正常なデータのみで状態を初期化
-    - グローバル警告バナーに削除されたデータの詳細を表示（エラーレベル: Warning）
-1. **目的**: LocalStorage直接編集やブラウザ拡張機能による破損から自動回復し、アプリの安定性を保証
-
-インポート時とは異なり、起動時は**ユーザーの操作を妨げず自動修復**する設計とする.
-
-#### 公式マスタデータのバリデーション
-
-公式マスタデータは `src/data/*.json` としてアプリケーションにバンドルされているため、ビルド時点で構造が確定しており、ランタイムでの個別バリデーションは不要.
-
-## バージョン管理
-
-### 方針
-
-- `version`フィールドは人間が識別するための情報として使用
-- バリデーションはスキーマの構造チェックで実施（バージョン番号チェックは行わない）
-- 古い形式のデータがインポートされた場合、不足フィールドを具体的にエラー表示
-- 将来的なスキーマ変更は後方互換性を維持（新フィールド追加のみ、削除・型変更は行わない）
-
-### スキーマバリデーション
-
-インポート時および起動時に以下をチェック:
-
-1. 必須フィールドの存在確認
-1. フィールドの型チェック
-1. ID形式チェック
-1. 文字数制限・数値範囲チェック
-
-不足・不正なフィールドがある場合は具体的なエラーメッセージを表示する.
-
-### 将来的なスキーマ変更時の対応（実装予定なし）
-
-互換性を破棄するメジャーバージョンアップ時のマイグレーション戦略:
-
-1. **複数バージョンでの読み出し試行**:
-    - v1.0.0形式で読み出し試行
-    - 失敗したらv2.0.0形式で読み出し試行
-    - どれかのバージョンで成功したら最新形式に変換
-
-1. **変換器の実装**:
-    - 各メジャーバージョン間の変換器を別途実装
-    - 例: `convertV1ToV2()`, `convertV2ToV3()`
-
-1. **運用方針**:
-    - できるだけ後方互換性を維持（新フィールド追加のみ）
-    - 互換破棄が避けられない場合のみ変換器を提供
-
-現時点では実装予定なし. 必要になった時点で検討する.
+| キー名                    | 保存形式・型                                                                               | 既定値             | 用途                                       |
+| :------------------------ | :----------------------------------------------------------------------------------------- | :----------------- | :----------------------------------------- |
+| `ksp_selected_missions`   | `{ baseMission: SelectedMissionEntry \| null, auxiliaryMissions: SelectedMissionEntry[] }` | ベースなし・空配列 | 選択中の任務                               |
+| `ksp_filter_period`       | `Period[]`                                                                                 | `[]`               | 周期フィルタの選択状態（複数選択）         |
+| `ksp_filter_category`     | `string[]`                                                                                 | `[]`               | 装備カテゴリフィルタの選択状態（複数選択） |
+| `ksp_filter_hide_cleared` | `boolean`                                                                                  | `true`             | クリア済み任務を隠すトグルの選択状態       |
+
+`SelectedMissionEntry` の構造は `{ missionId: string }` である。`selectedMissionEntrySchema` には、互換性維持のため `.strict()` を適用していない。選択上限（「入力制限と危険パターン」を参照）は `baseMission` と `auxiliaryMissions` の合計件数に適用される。
+
+### 共有・出力形式
+
+#### 選択状態 URL クエリ
+
+URL パラメータには `base`（ベース任務 ID 1 件）と `aux`（補助任務 ID のカンマ区切りまたは複数指定）を用いる。警告の条件は `docs/error_handling.md`、正規化規則（重複除去・上限超過除外など）は `src/domain/selectionUrl.ts` の TSDoc を参照のこと。
+
+- 選択状態 URL の復元は初回ロード時に実行される。有効な任務が 1 件以上得られた場合は周期・カテゴリ・テキスト検索の絞り込みが初期化され、SessionStorage への保存成功後に `window.history.replaceState` によって `base` と `aux` のみが URL から除去される。有効な任務が 1 件も得られなかった場合は、SessionStorage からの通常復元へフォールバックしたうえで `base` と `aux` が URL から除去される。
+- ユーザー定義任務（UI 上の「自作」任務）の ID を含む URL は、復元先にも同一 ID の任務が存在する場合に限り復元される。
+
+#### 計算結果 JSON コピー（`ScrapResultExport`）
+
+「計算結果をコピー」を実行すると、`src/utils/scrapResultExport.ts` の `buildScrapResultJson` が生成した次の構造の JSON 文字列がクリップボードへ書き込まれる。
+
+| フィールド         | 型                                                                | 内容                                                                                                                                                                                    |
+| :----------------- | :---------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `selectionUrl`     | `string`                                                          | 現在の選択状態を復元する URL                                                                                                                                                            |
+| `selectedMissions` | `{ base: ExportedMission \| null, auxiliary: ExportedMission[] }` | 各任務の `id` / `name` / `period`（英語キー: `Daily`〜`OneTime`）                                                                                                                       |
+| `scrapList`        | `ExportedScrapItem[]`                                             | `name`（「（種別不問）」付与済み）、`category`（カテゴリ名）、`count`                                                                                                                   |
+| `baseComparison`   | `ExportedComparisonItem[]`（省略可）                              | ベース任務選択時のみ付与。`name`、`baseCount`、`auxiliaryCount`、`difference`、`status`（`'insufficient' \| 'exact' \| 'surplus' \| 'excess'`。定義は `src/domain/scrapComparison.ts`） |
+| `warnings`         | `string[]`                                                        | 重複排除済みの警告メッセージ                                                                                                                                                            |
