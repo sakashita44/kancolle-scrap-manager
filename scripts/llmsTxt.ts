@@ -79,7 +79,7 @@ export function buildLlmsTxt(input: AiContextInput): string {
     lines.push('');
     lines.push(`- 公開URL: ${siteUrl}`);
     lines.push(
-        `- リポジトリ: ${APP_META.REPOSITORY_URL} （計算仕様: \`docs/calculation_logic.md\`）`,
+        `- リポジトリ: ${APP_META.REPOSITORY_URL} （計算ロジック概要: \`docs/calculation_logic.md\`、詳細: \`src/domain/\`）`,
     );
     lines.push(`- マスタ最終更新日: ${input.updatedAt}`);
     lines.push(`- 収録公式任務数: ${input.missions.length}件`);
