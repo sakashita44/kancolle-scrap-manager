@@ -1,14 +1,28 @@
 import {
     REQUIREMENT_KIND,
+    type Period,
     type Requirement,
     type RequirementKind,
 } from '../schema';
 import type { CategoryDeletionImpact, RequirementLookup } from '../domain';
 
+export const PERIOD_LABELS: Record<Period, string> = {
+    Daily: 'デイリー',
+    Weekly: 'ウィークリー',
+    Monthly: 'マンスリー',
+    Quarterly: 'クォータリー',
+    Yearly: 'イヤーリー',
+    OneTime: '単発',
+};
+
+export function getPeriodLabel(period: Period): string {
+    return PERIOD_LABELS[period];
+}
+
 const DELETED_LABELS = {
     EQUIPMENT: '削除済み装備',
     CATEGORY: '削除済みカテゴリ',
-    CATEGORY_GROUP: '削除済みカテゴリグループ',
+    CATEGORY_GROUP: '削除済み複合カテゴリ',
 } as const;
 
 const REQUIREMENT_KEY_SEPARATOR = ':';
@@ -100,17 +114,17 @@ export function buildCategoryDeletionMessage(
         for (const eq of impact.affectedEquipments) {
             lines.push(`  - ${eq.name}`);
         }
-        lines.push(`計${impact.affectedEquipments.length}件が削除されます`);
+        lines.push(`計${impact.affectedEquipments.length}件が削除されます。`);
     }
 
     if (impact.affectedMissions.length > 0) {
         lines.push('');
-        lines.push('このカテゴリを参照する任務:');
+        lines.push('このカテゴリまたは配下の装備を参照する任務:');
         for (const ms of impact.affectedMissions) {
             lines.push(`  - ${ms.name}`);
         }
         lines.push(
-            `計${impact.affectedMissions.length}件の任務に影響があります（任務は削除されません）`,
+            `計${impact.affectedMissions.length}件の任務で廃棄装備の再設定が必要です（任務は削除されません）。`,
         );
     }
 

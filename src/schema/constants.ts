@@ -5,7 +5,6 @@
 
 export const APP_META = {
     NAME: '艦これ 工廠任務廃棄マネージャー',
-    SHORT_NAME: '工廠任務廃棄マネージャー',
     REPOSITORY_URL: 'https://github.com/sakashita44/kancolle-scrap-manager',
     REPOSITORY_SLUG: 'sakashita44/kancolle-scrap-manager',
 } as const;
@@ -102,9 +101,11 @@ export const STORAGE_KEYS = {
     CLEARED_MISSIONS: 'ksp_cleared_missions',
     SELECTED_MISSIONS: 'ksp_selected_missions',
     ABOUT_SHOWN: 'ksp_about_shown',
+    READ_NOTICE_IDS: 'ksp_read_notice_ids',
     FILTER_PERIOD: 'ksp_filter_period',
     FILTER_CATEGORY: 'ksp_filter_category',
     FILTER_HIDE_CLEARED: 'ksp_filter_hide_cleared',
+    THEME: 'ksp_theme',
 } as const;
 
 // --- 制限値 ---

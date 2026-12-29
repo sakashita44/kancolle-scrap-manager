@@ -68,6 +68,13 @@ function setItem(kind: StorageKind, key: string, value: unknown): boolean {
     }
 }
 
+const STORAGE_KEY_LABELS: Record<string, string> = {
+    [STORAGE_KEYS.USER_CATEGORIES]: '自作カテゴリ',
+    [STORAGE_KEYS.USER_EQUIPMENTS]: '自作装備',
+    [STORAGE_KEYS.USER_MISSIONS]: '自作任務',
+    [STORAGE_KEYS.CLEARED_MISSIONS]: 'クリア状況',
+};
+
 function loadArrayWithValidation<T>(
     kind: StorageKind,
     key: string,
@@ -76,10 +83,11 @@ function loadArrayWithValidation<T>(
     options?: LoadArrayOptions,
 ): { data: T[]; warnings: string[] } {
     const warnings: string[] = [];
+    const label = STORAGE_KEY_LABELS[key] ?? key;
     const autoRepair = options?.autoRepair ?? true;
     const storage = getStorage(kind);
     if (!storage) {
-        warnings.push(`${key}: 読み込みに失敗しました`);
+        warnings.push(`${label}の読み込みに失敗しました。`);
         return { data: [], warnings };
     }
 
@@ -87,7 +95,7 @@ function loadArrayWithValidation<T>(
     try {
         raw = storage.getItem(key);
     } catch {
-        warnings.push(`${key}: 読み込みに失敗しました`);
+        warnings.push(`${label}の読み込みに失敗しました。`);
         return { data: [], warnings };
     }
     if (raw === null) return { data: [], warnings };
@@ -98,7 +106,9 @@ function loadArrayWithValidation<T>(
         const parsed = JSON.parse(raw);
 
         if (typeof parsed !== 'object' || parsed === null) {
-            warnings.push(`${key}: データ形式が不正です`);
+            warnings.push(
+                `${label}のデータ形式が不正なため読み込みをスキップしました。`,
+            );
             canRepair = true;
         } else {
             const versionMismatch =
@@ -106,7 +116,9 @@ function loadArrayWithValidation<T>(
                 parsed.version !== SCHEMA_VERSION;
             const items = parsed[arrayKey];
             if (!Array.isArray(items)) {
-                warnings.push(`${key}: ${arrayKey}が配列ではありません`);
+                warnings.push(
+                    `${label}のデータ形式が不正なため読み込みをスキップしました。`,
+                );
                 canRepair = !versionMismatch;
             } else {
                 const collected: T[] = [];
@@ -123,7 +135,7 @@ function loadArrayWithValidation<T>(
                                 ? (item as { id: string }).id
                                 : '不明';
                         warnings.push(
-                            `${key}: ID=${id} のデータが壊れているため除外しました`,
+                            `${label}（ID=${id}）のデータが破損していたため除外しました。`,
                         );
                     }
                 }
@@ -132,7 +144,7 @@ function loadArrayWithValidation<T>(
             }
         }
     } catch (error) {
-        warnings.push(`${key}: 読み込みに失敗しました`);
+        warnings.push(`${label}の読み込みに失敗しました。`);
         valid = [];
         canRepair = error instanceof SyntaxError;
     }
@@ -280,6 +292,23 @@ export function saveAboutShown(): void {
     } catch {
         console.error(`${STORAGE_KEYS.ABOUT_SHOWN}: 保存に失敗しました`);
     }
+}
+
+/**
+ * LocalStorage から既読お知らせ ID 一覧を `Set<string>` で返す。
+ * 未保存・ストレージ利用不可・JSON 構文エラー・配列以外の値の場合は例外を投げず空の `Set` を返す。
+ * 配列要素が文字列かどうかのスキーマ検証は行わない。
+ */
+export function loadReadNoticeIds(): Set<string> {
+    return loadStringSet('local', STORAGE_KEYS.READ_NOTICE_IDS);
+}
+
+/**
+ * `ids` の重複を排除した配列として LocalStorage へ上書き保存する（既存値とのマージは行わない）。
+ * 書き込み成否は返さず、失敗時は `console.error` 出力のみ行う。
+ */
+export function saveReadNoticeIds(ids: Iterable<string>): void {
+    setItem('local', STORAGE_KEYS.READ_NOTICE_IDS, [...new Set(ids)]);
 }
 
 function loadStringSet(kind: StorageKind, key: string): Set<string> {

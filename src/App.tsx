@@ -1,457 +1,251 @@
-import { useMemo, useCallback, useState, useEffect } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { Bell, CircleHelp, Database, Moon, Sun } from 'lucide-react';
+import { applyTheme, getInitialTheme, hasStoredTheme } from './browser';
+import { useAppInitialization, useStorageWatcher, useToast } from './hooks';
+import { APP_META, STORAGE_KEYS } from './schema';
+import { useStore } from './store';
 import {
-    useStore,
-    selectAllMissions,
-    selectAllSelectedIds,
-    selectClearedMissionIdSet,
-    selectMissionMap,
-    selectRequirementLookup,
-} from './store';
-import {
-    calculateScrapOverview,
-    buildSelectionUrl,
-    evaluateMissionCompatibility,
-    getCompatibleMissions,
-    matchesCategoryFilter,
-} from './domain';
-import {
-    FILTER_ALL,
-    LIMITS,
-    NOTICE_TYPE_VALUES,
-    PERIOD_ORDER,
-    type Mission,
-    type MissionFormValues,
-    type Period,
-} from './schema';
-import {
-    useAppInitialization,
-    useConfirmActions,
-    useStorageWatcher,
-    useToast,
-} from './hooks';
-import { getAppBaseUrl } from './browser';
-import { buildScrapResultJson } from './utils';
-import appNotices from './data/notices.json';
-import {
-    Header,
-    ScrapListPanel,
-    SelectedMissionsSummary,
-    ControlBar,
-    CompatibleMissionsTrigger,
-    CompatibleMissionsDrawer,
-    MissionList,
-    Modal,
-    EquipmentManager,
-    MissionModal,
-    GlobalWarningBanner,
-    ConfirmDialog,
-    AboutModal,
-} from './components';
+    isAboutShown,
+    loadReadNoticeIds,
+    saveAboutShown,
+    saveReadNoticeIds,
+} from './store/storage';
+import notices from './data/notices.json';
+import metadata from './data/masterDataMetadata.json';
+import { Modal, Warnings } from './components/Common';
+import { MissionList } from './components/MissionList';
+import { ScrapPlan } from './components/ScrapPlan';
+import { DataManager } from './components/DataManager';
 
-const CLIPBOARD_ERROR_MESSAGE = 'クリップボードへのコピーに失敗しました';
+type Panel = 'data' | 'notices' | 'about' | null;
 
-export default function App() {
+// 同一 ID のマスタ更新告知で本文が差し替わったときに未読ドットを再点灯させるため、ID に本文ハッシュを連結する。
+// 32 ビット FNV-1a（定数 0x811c9dc5 / 0x01000193）を UTF-16 コード単位（charCodeAt）で計算するため、UTF-8 バイト列ベースとは非 ASCII 文字で値が異なる。
+function getNoticeReadKey(notice: { id: string; message: string }): string {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < notice.message.length; i++) {
+        hash ^= notice.message.charCodeAt(i);
+        hash = Math.imul(hash, 0x01000193);
+    }
+    return `${notice.id}:${(hash >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+export function App() {
     useAppInitialization();
     useStorageWatcher();
-
+    const [theme, setTheme] = useState(getInitialTheme);
+    const [panel, setPanel] = useState<Panel>(() =>
+        isAboutShown() ? null : 'about',
+    );
+    const [readNoticeIds, setReadNoticeIds] = useState<Set<string>>(() =>
+        loadReadNoticeIds(),
+    );
     const { toastMessage, showToast } = useToast();
-    const {
-        confirmDialog,
-        confirmConfig,
-        closeConfirmDialog,
-        requestDeleteEquipment,
-        requestDeleteCategory,
-        requestDeleteMission,
-        requestResetClearedByPeriod,
-        requestDataReset,
-        executeConfirmedAction,
-    } = useConfirmActions();
-
     const dataWarnings = useStore((s) => s.dataWarnings);
-    const selectionUrlWarnings = useStore((s) => s.selectionUrlWarnings);
-    const allMissions = useStore(selectAllMissions);
-    const requirementLookup = useStore(selectRequirementLookup);
-    const missionMap = useStore(selectMissionMap);
-    const selectedIds = useStore(selectAllSelectedIds);
-    const clearedMissionIdSet = useStore(selectClearedMissionIdSet);
-
-    const baseMission = useStore((s) => s.baseMission);
-    const auxiliaryMissions = useStore((s) => s.auxiliaryMissions);
-
-    const activeModal = useStore((s) => s.activeModal);
-    const editingMission = useStore((s) => s.editingMission);
-    const isAboutOpen = useStore((s) => s.isAboutOpen);
-    const filterPeriods = useStore((s) => s.filterPeriods);
-    const filterCategories = useStore((s) => s.filterCategories);
-    const filterText = useStore((s) => s.filterText);
-    const hideCleared = useStore((s) => s.hideCleared);
-
-    const openEquipmentModal = useStore((s) => s.openEquipmentModal);
-    const openMissionModal = useStore((s) => s.openMissionModal);
-    const closeModal = useStore((s) => s.closeModal);
-    const openAbout = useStore((s) => s.openAbout);
-    const closeAbout = useStore((s) => s.closeAbout);
-    const setFilterText = useStore((s) => s.setFilterText);
-    const setFilterPeriods = useStore((s) => s.setFilterPeriods);
-    const setFilterCategories = useStore((s) => s.setFilterCategories);
-    const setHideCleared = useStore((s) => s.setHideCleared);
-    const saveMission = useStore((s) => s.saveMission);
-    const toggleMission = useStore((s) => s.toggleMission);
-    const toggleMissionCleared = useStore((s) => s.toggleMissionCleared);
-
-    const selectedMissions = useMemo(
-        () => ({ baseMission, auxiliaryMissions }),
-        [baseMission, auxiliaryMissions],
+    const urlWarnings = useStore((s) => s.selectionUrlWarnings);
+    const close = () => {
+        if (panel === 'about') saveAboutShown();
+        setPanel(null);
+    };
+    const dark = theme === 'dark';
+    const themeLabel = dark
+        ? 'ライトモードに切り替え'
+        : 'ダークモードに切り替え';
+    const hasUnreadNotices = notices.notices.some(
+        (n) => !readNoticeIds.has(getNoticeReadKey(n)),
     );
 
-    const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
-
-    const overview = useMemo(
-        () =>
-            calculateScrapOverview(
-                selectedMissions,
-                allMissions,
-                requirementLookup,
-            ),
-        [selectedMissions, allMissions, requirementLookup],
-    );
-
-    const compatibilityMap = useMemo(
-        () =>
-            evaluateMissionCompatibility(
-                selectedMissions,
-                allMissions,
-                allMissions,
-                requirementLookup,
-                clearedMissionIdSet,
-            ),
-        [selectedMissions, allMissions, requirementLookup, clearedMissionIdSet],
-    );
-
-    const compatibleSuggestions = useMemo(
-        () => getCompatibleMissions(allMissions, compatibilityMap),
-        [allMissions, compatibilityMap],
-    );
-
-    const freeRideCount = useMemo(
-        () =>
-            compatibleSuggestions.filter(
-                (entry) => entry.compatibility.additionalScrapCount <= 0,
-            ).length,
-        [compatibleSuggestions],
-    );
-
-    const [isCompatibleDrawerOpen, setIsCompatibleDrawerOpen] = useState(false);
+    useLayoutEffect(() => {
+        document.documentElement.classList.toggle('dark', dark);
+    }, [dark]);
 
     useEffect(() => {
-        if (selectedIds.length === 0) {
-            setIsCompatibleDrawerOpen(false);
-        }
-    }, [selectedIds.length]);
-
-    const handleToggleCompatibleDrawer = useCallback(() => {
-        setIsCompatibleDrawerOpen((prev) => !prev);
-    }, []);
-
-    const handleCloseCompatibleDrawer = useCallback(() => {
-        setIsCompatibleDrawerOpen(false);
-    }, []);
-
-    const clearedCountByPeriod = useMemo(() => {
-        const counts = new Map<Period, number>();
-        for (const mission of allMissions) {
-            if (!clearedMissionIdSet.has(mission.id)) continue;
-            counts.set(mission.period, (counts.get(mission.period) ?? 0) + 1);
-        }
-        return PERIOD_ORDER.filter(
-            (period) => (counts.get(period) ?? 0) > 0,
-        ).map((period) => ({
-            period,
-            count: counts.get(period)!,
-        }));
-    }, [allMissions, clearedMissionIdSet]);
-
-    const clearedCount = useMemo(
-        () => clearedCountByPeriod.reduce((sum, entry) => sum + entry.count, 0),
-        [clearedCountByPeriod],
-    );
-
-    const calcWarningMessages = useMemo(
-        () =>
-            overview.warnings.map((w) =>
-                w.missionName
-                    ? `「${w.missionName}」: ${w.message}`
-                    : w.message,
-            ),
-        [overview.warnings],
-    );
-
-    const getSelectionUrl = useCallback(
-        () => buildSelectionUrl(getAppBaseUrl(), selectedMissions),
-        [selectedMissions],
-    );
-
-    const copyToClipboard = useCallback(
-        async (text: string): Promise<boolean> => {
-            if (!text) return false;
+        const handleStorage = (event: StorageEvent) => {
+            // Web Storage API 仕様では、window.localStorage へのアクセス自体が SecurityError をスローする場合がある
             try {
-                await navigator.clipboard.writeText(text);
-                return true;
+                if (event.storageArea !== window.localStorage) return;
             } catch {
-                showToast(CLIPBOARD_ERROR_MESSAGE);
-                return false;
+                return;
             }
-        },
-        [showToast],
-    );
-
-    const handleCopyResultJson = useCallback(() => {
-        const json = buildScrapResultJson({
-            selectionUrl: getSelectionUrl(),
-            baseMission,
-            auxiliaryMissions,
-            missionMap,
-            scrapList: overview.scrapList,
-            comparison: overview.comparison,
-            warnings: overview.warnings,
-        });
-        return copyToClipboard(json);
-    }, [
-        getSelectionUrl,
-        baseMission,
-        auxiliaryMissions,
-        missionMap,
-        overview,
-        copyToClipboard,
-    ]);
-
-    const handleCopySelectionUrl = useCallback(
-        () => copyToClipboard(getSelectionUrl()),
-        [copyToClipboard, getSelectionUrl],
-    );
-
-    const filteredMissions = useMemo(() => {
-        return allMissions.filter((m) => {
+            // Web Storage API 仕様では、storage.clear() 実行時の event.key は null になる
+            if (event.key === null || event.key === STORAGE_KEYS.THEME) {
+                setTheme(getInitialTheme());
+            }
             if (
-                hideCleared &&
-                clearedMissionIdSet.has(m.id) &&
-                !selectedIdSet.has(m.id)
-            )
-                return false;
-            if (filterText && !m.name.includes(filterText)) return false;
-            if (filterPeriods.size > 0 && !filterPeriods.has(m.period))
-                return false;
-            if (filterCategories.size > 0) {
-                if (
-                    !matchesCategoryFilter(
-                        m.reqs,
-                        filterCategories,
-                        requirementLookup,
-                    )
-                )
-                    return false;
+                event.key === null ||
+                event.key === STORAGE_KEYS.READ_NOTICE_IDS
+            ) {
+                setReadNoticeIds(loadReadNoticeIds());
             }
-            return true;
-        });
-    }, [
-        allMissions,
-        hideCleared,
-        clearedMissionIdSet,
-        selectedIdSet,
-        filterText,
-        filterPeriods,
-        filterCategories,
-        requirementLookup,
-    ]);
+        };
+        window.addEventListener('storage', handleStorage);
+        return () => window.removeEventListener('storage', handleStorage);
+    }, []);
 
-    const handleFilterPeriodChange = useCallback(
-        (period: string) => {
-            if (period === FILTER_ALL || filterPeriods.has(period)) {
-                setFilterPeriods(new Set());
-            } else {
-                setFilterPeriods(new Set([period]));
+    useEffect(() => {
+        let mql: MediaQueryList;
+        try {
+            mql = window.matchMedia('(prefers-color-scheme: dark)');
+        } catch {
+            return;
+        }
+        const handleChange = (event: MediaQueryListEvent) => {
+            if (!hasStoredTheme()) {
+                setTheme(event.matches ? 'dark' : 'light');
             }
-        },
-        [filterPeriods, setFilterPeriods],
-    );
+        };
+        mql.addEventListener('change', handleChange);
+        return () => mql.removeEventListener('change', handleChange);
+    }, []);
 
-    const handleFilterCategoryChange = useCallback(
-        (categoryId: string) => {
-            if (categoryId === FILTER_ALL || filterCategories.has(categoryId)) {
-                setFilterCategories(new Set());
-            } else {
-                setFilterCategories(new Set([categoryId]));
-            }
-        },
-        [filterCategories, setFilterCategories],
-    );
-
-    const handleSaveMission = useCallback(
-        (formData: MissionFormValues, editingId?: string) => {
-            saveMission(formData, editingId);
-            closeModal();
-        },
-        [saveMission, closeModal],
-    );
-
-    const handleEditMission = useCallback(
-        (mission: Mission) => {
-            openMissionModal(mission);
-        },
-        [openMissionModal],
-    );
-
-    const currentFilterPeriod =
-        filterPeriods.size === 1 ? Array.from(filterPeriods)[0] : FILTER_ALL;
-    const currentFilterCategory =
-        filterCategories.size === 1
-            ? Array.from(filterCategories)[0]
-            : FILTER_ALL;
+    const openNotices = () => {
+        const next = new Set(notices.notices.map(getNoticeReadKey));
+        setReadNoticeIds(next);
+        saveReadNoticeIds(next);
+        setPanel('notices');
+    };
 
     return (
-        <div className="min-h-screen bg-slate-100 text-slate-800 font-sans relative">
-            <Header onAboutOpen={openAbout} onDataReset={requestDataReset} />
-
-            {dataWarnings.length > 0 && (
-                <GlobalWarningBanner messages={dataWarnings} type="warning" />
-            )}
-
-            {selectionUrlWarnings.length > 0 && (
-                <GlobalWarningBanner
-                    messages={selectionUrlWarnings}
-                    type="warning"
-                />
-            )}
-
-            {calcWarningMessages.length > 0 && (
-                <GlobalWarningBanner
-                    messages={calcWarningMessages}
-                    type="warning"
-                />
-            )}
-
-            {NOTICE_TYPE_VALUES.map((level) => {
-                const messages = appNotices.notices
-                    .filter((notice) => notice.type === level)
-                    .map((notice) => notice.message);
-                return messages.length > 0 ? (
-                    <GlobalWarningBanner
-                        key={level}
-                        messages={messages}
-                        type={level}
-                    />
-                ) : null;
-            })}
-
-            <div className="max-w-7xl mx-auto px-4 pb-20 lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-6 lg:items-start lg:pt-4">
-                <aside className="lg:col-start-2 lg:row-start-1 sticky top-0 lg:top-4 z-20 -mx-4 lg:mx-0">
-                    <div className="bg-white/95 backdrop-blur shadow-md border-b border-slate-200 lg:border lg:rounded-xl lg:shadow-sm max-h-[45vh] lg:max-h-[calc(100vh-2rem)] overflow-y-auto">
-                        <ScrapListPanel
-                            scrapList={overview.scrapList}
-                            comparison={overview.comparison}
-                            hasBaseMission={!!baseMission}
-                            onCopyJson={handleCopyResultJson}
-                        />
-                        <SelectedMissionsSummary
-                            onCopyUrl={handleCopySelectionUrl}
-                        />
-                        <CompatibleMissionsTrigger
-                            suggestionCount={compatibleSuggestions.length}
-                            freeRideCount={freeRideCount}
-                            selectedCount={selectedIds.length}
-                            isOpen={isCompatibleDrawerOpen}
-                            onToggle={handleToggleCompatibleDrawer}
-                        />
+        <>
+            <header className="site-header">
+                <div className="frame bar">
+                    <div className="brand">
+                        <h1>{APP_META.NAME}</h1>
                     </div>
-                </aside>
-
-                <main className="lg:col-start-1 lg:row-start-1 pt-4 lg:pt-0 space-y-4">
-                    <ControlBar
-                        filterText={filterText}
-                        filterCategory={currentFilterCategory}
-                        filterPeriod={currentFilterPeriod}
-                        hideCleared={hideCleared}
-                        clearedCount={clearedCount}
-                        clearedCountByPeriod={clearedCountByPeriod}
-                        onFilterTextChange={setFilterText}
-                        onFilterCategoryChange={handleFilterCategoryChange}
-                        onFilterPeriodChange={handleFilterPeriodChange}
-                        onHideClearedChange={setHideCleared}
-                        onResetClearedByPeriod={requestResetClearedByPeriod}
-                        onEquipmentClick={openEquipmentModal}
-                        onMissionClick={() => openMissionModal()}
-                    />
-
-                    <MissionList
-                        missions={filteredMissions}
-                        compatibilityMap={compatibilityMap}
-                        onToggleCleared={toggleMissionCleared}
-                        onDelete={requestDeleteMission}
-                        onEdit={handleEditMission}
-                    />
-                </main>
-            </div>
-
-            <CompatibleMissionsDrawer
-                isOpen={isCompatibleDrawerOpen}
-                suggestions={compatibleSuggestions}
-                selectedCount={selectedIds.length}
-                hasBaseMission={!!baseMission}
-                isMaxSelected={
-                    selectedIds.length >= LIMITS.SELECTED_MISSIONS_MAX
-                }
-                disableEscapeClose={
-                    activeModal !== null || confirmDialog.isOpen || isAboutOpen
-                }
-                onSelectMission={toggleMission}
-                onClose={handleCloseCompatibleDrawer}
-            />
-
-            <Modal
-                isOpen={activeModal === 'equipment'}
-                title="装備の管理・追加"
-                onClose={closeModal}
-            >
-                <EquipmentManager
-                    onDeleteEquipment={requestDeleteEquipment}
-                    onDeleteCategory={requestDeleteCategory}
-                />
-            </Modal>
-
-            <Modal
-                isOpen={activeModal === 'mission'}
-                title={editingMission ? '任務を編集' : '任務を追加'}
-                onClose={closeModal}
-            >
-                <MissionModal
-                    editingMission={editingMission}
-                    onSave={handleSaveMission}
-                    onCancel={closeModal}
-                />
-            </Modal>
-
-            <ConfirmDialog
-                isOpen={confirmDialog.isOpen}
-                title={confirmConfig.title}
-                message={confirmDialog.isOpen ? confirmDialog.message : ''}
-                confirmText={confirmConfig.confirmText}
-                cancelText="キャンセル"
-                variant="danger"
-                onConfirm={executeConfirmedAction}
-                onCancel={closeConfirmDialog}
-            />
-
-            <AboutModal isOpen={isAboutOpen} onClose={closeAbout} />
-
-            {toastMessage && (
-                <div
-                    role="status"
-                    aria-live="polite"
-                    className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 bg-slate-800 text-white text-sm px-4 py-2 rounded-lg shadow-lg"
-                >
-                    {toastMessage}
+                    <nav aria-label="アプリメニュー">
+                        <button
+                            className="manage"
+                            onClick={() => setPanel('data')}
+                            aria-label="データ管理"
+                            title="自作の任務・装備・カテゴリを管理"
+                        >
+                            <Database />
+                            <span>データ管理</span>
+                        </button>
+                        <button
+                            className="icon-button"
+                            onClick={openNotices}
+                            title="お知らせ"
+                            aria-label={
+                                hasUnreadNotices
+                                    ? 'お知らせ（未読あり）'
+                                    : 'お知らせ'
+                            }
+                        >
+                            <Bell />
+                            {hasUnreadNotices && <i className="notice-dot" />}
+                        </button>
+                        <button
+                            className="icon-button"
+                            onClick={() => setPanel('about')}
+                            title="使い方・アプリ情報"
+                            aria-label="使い方・アプリ情報"
+                        >
+                            <CircleHelp />
+                        </button>
+                        <button
+                            className="icon-button"
+                            title={themeLabel}
+                            aria-label={themeLabel}
+                            onClick={() => {
+                                const next = dark ? 'light' : 'dark';
+                                applyTheme(next);
+                                setTheme(next);
+                            }}
+                        >
+                            {dark ? <Sun /> : <Moon />}
+                        </button>
+                    </nav>
                 </div>
+            </header>
+            <main className="frame">
+                <Warnings messages={[...dataWarnings, ...urlWarnings]} />
+                <div className="workspace">
+                    <MissionList notify={showToast} />
+                    <ScrapPlan notify={showToast} />
+                </div>
+            </main>
+            {panel === 'data' && <DataManager close={close} />}
+            {panel === 'notices' && (
+                <Modal title="お知らせ" close={close}>
+                    {notices.notices.map((n) => (
+                        <p key={n.id} className="notice">
+                            {n.message}
+                        </p>
+                    ))}
+                </Modal>
             )}
-        </div>
+            {panel === 'about' && (
+                <Modal title="使い方・アプリ情報" close={close}>
+                    <div className="guide">
+                        <h3>基本の使い方</h3>
+                        <ol className="list-decimal pl-5 space-y-2">
+                            <li>
+                                任務を最大 8
+                                件選ぶと、重複を除いた最小の廃棄数が計算されます。「種別不問」は該当カテゴリのどの装備でも構いません。
+                            </li>
+                            <li>
+                                選択済みの任務にある旗ボタンで 1
+                                件をベース任務に設定すると、他任務の廃棄でどれだけ達成できるか比較できます。
+                            </li>
+                            <li>
+                                任務行右端のボタンでクリア状況を記録できます。クリア済みの任務も選択できます。
+                            </li>
+                        </ol>
+                        <p className="muted">
+                            ※
+                            ウィークリー任務「資源の再利用」など、廃棄数の上限がない任務は対象外です。
+                        </p>
+                        <h3>{APP_META.NAME}</h3>
+                        <p className="tabular-nums">
+                            バージョン {__APP_VERSION__} / マスタ更新日{' '}
+                            {metadata.updatedAt} / ライセンス: MIT License
+                        </p>
+                        <p>
+                            データの処理と保存はブラウザ内で完結し、外部へ送信しません。選択状態と絞り込みはタブごとに保持され、自作データとクリア状況は同一ブラウザ内で共有されます。
+                        </p>
+                        <p className="guide-warning">
+                            シークレットモード（プライベートブラウジング）ではブラウザを閉じるとデータが消失します。通常モードでの利用を推奨します。
+                        </p>
+                        <p>
+                            選択状態の URL には任務の ID
+                            が含まれます。自作任務は同じ ID
+                            のデータがある環境でのみ復元できます。
+                        </p>
+                        <h3>免責事項</h3>
+                        <p className="muted">
+                            本アプリの使用によって生じたいかなる損害に対しても、開発者は一切の責任を負いません。本アプリは「現状のまま（AS
+                            IS）」提供され、いかなる保証も伴いません。
+                        </p>
+                        <div className="flex gap-5">
+                            <a
+                                href={import.meta.env.BASE_URL + 'llms.txt'}
+                                target="_blank"
+                                rel="noreferrer"
+                            >
+                                llms.txt
+                            </a>
+                            <a
+                                href={APP_META.REPOSITORY_URL}
+                                target="_blank"
+                                rel="noreferrer"
+                            >
+                                GitHub リポジトリ
+                            </a>
+                        </div>
+                    </div>
+                </Modal>
+            )}
+            <div
+                className="toast-region"
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+            >
+                {toastMessage && <div className="toast">{toastMessage}</div>}
+            </div>
+        </>
     );
 }
+
+export default App;

@@ -156,6 +156,16 @@ export const createSelectionSlice: StateCreator<
         selectBaseMission: (missionId) => {
             const { auxiliaryMissions, baseMission } = get();
             if (baseMission?.missionId === missionId) return;
+            const isAlreadyAux = auxiliaryMissions.some(
+                (m) => m.missionId === missionId,
+            );
+            if (
+                !isAlreadyAux &&
+                totalSelected(baseMission, auxiliaryMissions) >=
+                    LIMITS.SELECTED_MISSIONS_MAX
+            ) {
+                return;
+            }
             const filteredAux = auxiliaryMissions.filter(
                 (m) => m.missionId !== missionId,
             );

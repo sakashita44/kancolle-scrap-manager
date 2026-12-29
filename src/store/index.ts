@@ -259,7 +259,7 @@ export const selectSelectedCount = (state: AppState): number => {
  * 要求選択 UI 向けの選択肢一覧を返す。
  * - 並び順は `categoryGroup`（有効カテゴリを 1 件以上含むマスタのみ）→ `category` → `equipment`
  * - `label` は `categoryGroup` / `category` を `【名称】（種別不問）`、`equipment` を装備名そのままにする
- * - `group` はそれぞれ `'カテゴリグループ'` / `'カテゴリ'` / 所属カテゴリ名（未登録時は `'不明なカテゴリ'`）
+ * - `group` はそれぞれ `'複合カテゴリ'` / `'カテゴリ'` / 所属カテゴリ名（未登録時は `'不明なカテゴリ'`）
  */
 export const selectRequirementOptions = createSelector(
     [
@@ -284,7 +284,7 @@ export const selectRequirementOptions = createSelector(
                 kind: REQUIREMENT_KIND.CATEGORY_GROUP,
                 id: group.id,
                 label: `【${group.name}】（種別不問）`,
-                group: 'カテゴリグループ',
+                group: '複合カテゴリ',
             }),
         );
 
@@ -312,9 +312,4 @@ export const selectRequirementOptions = createSelector(
 
 export type { DataSlice } from './dataSlice';
 export type { SelectionSlice } from './selectionSlice';
-export type {
-    UISlice,
-    ModalType,
-    ConfirmDialog,
-    ConfirmDialogType,
-} from './uiSlice';
+export type { UISlice } from './uiSlice';

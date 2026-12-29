@@ -57,7 +57,7 @@ export function parseSelectionParams(
 
     if (baseCandidates.length > 1) {
         warnings.push(
-            `ベース任務が複数指定されたため、先頭の「${baseCandidates[0]}」のみを使用しました`,
+            `ベース任務が複数指定されたため、先頭の「${baseCandidates[0]}」のみを使用しました。`,
         );
     }
 
@@ -105,7 +105,7 @@ export function parseSelectionParams(
 
     if (overflowCount > 0) {
         warnings.push(
-            `選択上限（最大${LIMITS.SELECTED_MISSIONS_MAX}件）を超えた${overflowCount}件の任務を除外しました`,
+            `選択上限（最大${LIMITS.SELECTED_MISSIONS_MAX}件）を超えた${overflowCount}件の任務を除外しました。`,
         );
     }
 
@@ -113,7 +113,7 @@ export function parseSelectionParams(
         baseMission !== null || auxiliaryMissions.length > 0;
 
     if (!hasValidSelection && warnings.length === 0) {
-        warnings.push('URLに有効な任務IDが指定されていません');
+        warnings.push('URLに有効な任務IDが指定されていません。');
     }
 
     return {
